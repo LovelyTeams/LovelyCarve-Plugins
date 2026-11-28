@@ -11,7 +11,7 @@ use rmpv::Value;
 use serde::{Deserialize, Serialize};
 
 mod presentation;
-pub use presentation::PropertyLayout;
+pub use presentation::{MessageLayout, PropertyLayout};
 
 /// Most fields one record type may declare.
 pub const MAX_FIELDS: usize = 128;
@@ -193,10 +193,27 @@ pub struct RecordSchema {
     /// Display group of the result item; the analyzer's category when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
+    /// The result item's icon: an SVG document embedded in the library (see
+    /// [`crate::icon`]). Every record type a plugin registers carries one;
+    /// the optional field keeps schemas stored before icons readable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     /// A vertical list of properties instead of the default record table.
     /// Omitted for tables, preserving the serialization of existing schemas.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub properties: Option<PropertyLayout>,
+    /// A conversation of message bubbles instead of the default record
+    /// table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub messages: Option<MessageLayout>,
+    /// A field whose values split the result item into sub-items of the
+    /// result tree (a mail folder, a calendar, an account).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// A `bool` field that is true for records recovered as deleted; the
+    /// result tree counts them and the table marks them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deleted: Option<String>,
     pub fields: Vec<FieldSchema>,
 }
 
@@ -207,9 +224,38 @@ impl RecordSchema {
             label: label.into(),
             title: None,
             category: None,
+            icon: None,
             properties: None,
+            messages: None,
+            group: None,
+            deleted: None,
             fields: Vec::new(),
         }
+    }
+
+    /// Sets the result item's icon (an SVG document, usually
+    /// `include_str!("../icons/user.svg")`).
+    pub fn icon(mut self, svg: impl Into<String>) -> Self {
+        self.icon = Some(svg.into());
+        self
+    }
+
+    /// Shows the records as a conversation (see [`MessageLayout`]).
+    pub fn messages(mut self, layout: MessageLayout) -> Self {
+        self.messages = Some(layout);
+        self
+    }
+
+    /// Splits the result item into sub-items by the values of `field`.
+    pub fn group(mut self, field: impl Into<String>) -> Self {
+        self.group = Some(field.into());
+        self
+    }
+
+    /// Marks the records whose `bool` field `field` is true as deleted.
+    pub fn deleted(mut self, field: impl Into<String>) -> Self {
+        self.deleted = Some(field.into());
+        self
     }
 
     pub fn title(mut self, template: impl Into<String>) -> Self {
@@ -286,10 +332,21 @@ impl RecordSchema {
                 }
             }
         }
+        if let Some(icon) = &self.icon {
+            crate::icon::validate_icon(&format!("{} icon", self.record_type), icon)?;
+        }
+        let in_type = |error: String| format!("{}: {error}", self.record_type);
         if let Some(layout) = &self.properties {
-            layout
-                .validate(&self.fields)
-                .map_err(|error| format!("{}: {error}", self.record_type))?;
+            layout.validate(&self.fields).map_err(in_type)?;
+        }
+        if let Some(layout) = &self.messages {
+            layout.validate(&self.fields).map_err(in_type)?;
+        }
+        if let Some(field) = &self.group {
+            presentation::validate_group(&self.fields, field).map_err(in_type)?;
+        }
+        if let Some(field) = &self.deleted {
+            presentation::validate_deleted(&self.fields, field).map_err(in_type)?;
         }
         if let Some(template) = &self.title {
             for placeholder in title_placeholders(template)? {

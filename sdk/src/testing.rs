@@ -841,7 +841,12 @@ mod tests {
     use crate::{Record, Run};
 
     #[derive(Record)]
-    #[record(id = "test.user", label = "用户", title = "{name} ({uid})")]
+    #[record(
+        id = "test.user",
+        label = "用户",
+        title = "{name} ({uid})",
+        icon = "icons/example.svg"
+    )]
     struct User {
         #[field(label = "用户名", key)]
         name: String,
@@ -852,7 +857,12 @@ mod tests {
     }
 
     #[derive(Record)]
-    #[record(id = "test.history", label = "历史命令")]
+    #[record(
+        id = "test.history",
+        label = "历史命令",
+        icon = "icons/example.svg",
+        group = "user"
+    )]
     struct History {
         #[field(label = "用户", key)]
         user: String,
@@ -867,6 +877,57 @@ mod tests {
     struct Undeclared {
         #[field(label = "值")]
         value: String,
+    }
+
+    #[derive(Record)]
+    #[record(
+        id = "test.message",
+        label = "短信",
+        icon = "icons/example.svg",
+        group = "folder",
+        deleted = "removed",
+        messages(body = "content", time = "time", sender = "number", outgoing = "sent")
+    )]
+    #[allow(dead_code)]
+    struct Message {
+        #[field(label = "号码")]
+        number: String,
+        #[field(label = "内容")]
+        content: String,
+        #[field(label = "时间")]
+        time: Option<crate::Timestamp>,
+        #[field(label = "发出", hidden)]
+        sent: bool,
+        #[field(label = "文件夹")]
+        folder: String,
+        #[field(label = "已删除", hidden)]
+        removed: bool,
+    }
+
+    #[test]
+    fn derived_records_carry_their_icon_and_presentation_roles() {
+        let schema = Message::schema();
+        schema.validate().expect("valid schema");
+        assert_eq!(
+            (
+                schema.icon.as_deref(),
+                schema.group.as_deref(),
+                schema.deleted.as_deref(),
+                schema.messages
+            ),
+            (
+                Some(crate::icon::EXAMPLE_ICON),
+                Some("folder"),
+                Some("removed"),
+                Some(
+                    crate::MessageLayout::new("content")
+                        .time("time")
+                        .sender("number")
+                        .outgoing("sent")
+                )
+            )
+        );
+        assert!(Undeclared::schema().icon.is_none());
     }
 
     fn users(run: &Run) -> Result<()> {
@@ -935,6 +996,7 @@ mod tests {
 
     fn test_plugin() -> Plugin {
         Plugin::new("org.test.harness")
+            .icon(crate::icon::EXAMPLE_ICON)
             .record::<User>()
             .record::<History>()
             .analyzer("users", users)

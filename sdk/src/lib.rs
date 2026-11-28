@@ -8,13 +8,14 @@
 //!
 //! An analyzer emits typed records as it goes. Declare each record type
 //! with `#[derive(Record)]`, register the types and analyzers on a
-//! [`Plugin`] and export it:
+//! [`Plugin`] and export it. The plugin and every record type carry an SVG
+//! icon compiled into the library ([`icon`]):
 //!
 //! ```ignore
 //! use lovelycarve_plugin::{Plugin, Record, Run, Result};
 //!
 //! #[derive(Record)]
-//! #[record(id = "demo.user", label = "用户")]
+//! #[record(id = "demo.user", label = "用户", icon = "icons/user.svg")]
 //! struct User {
 //!     #[field(label = "用户名", key)]
 //!     name: String,
@@ -32,7 +33,10 @@
 //! }
 //!
 //! fn plugin() -> Plugin {
-//!     Plugin::new("org.example.demo").record::<User>().analyzer("users", users)
+//!     Plugin::new("org.example.demo")
+//!         .icon(include_str!("../icons/demo.svg"))
+//!         .record::<User>()
+//!         .analyzer("users", users)
 //! }
 //!
 //! lovelycarve_plugin::export_plugin!(plugin);
@@ -54,6 +58,7 @@ mod file;
 mod filesystem;
 pub mod glob;
 mod host;
+pub mod icon;
 #[cfg(feature = "loader")]
 pub mod loader;
 mod plugin;
@@ -84,6 +89,6 @@ pub use protocol::{MountInfo, SystemInfo, Timestamps};
 pub use record::{DynamicRecord, FieldType, Json, Record, Severity, SourceRef, Timestamp};
 pub use rmpv::Value;
 pub use run::{Analyzer, Emit, Options, Profile, Run};
-pub use schema::{FieldKind, FieldSchema, PropertyLayout, RecordSchema};
+pub use schema::{FieldKind, FieldSchema, MessageLayout, PropertyLayout, RecordSchema};
 pub use source::{Source, MAX_HOST_READ};
 pub use view::{Node, NodeKind, View};

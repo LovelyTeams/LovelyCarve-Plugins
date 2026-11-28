@@ -55,6 +55,11 @@ pub struct Hello {
     pub plugin: String,
     /// SDK version the library was built with.
     pub sdk: String,
+    /// The plugin's icon, an SVG document compiled into the library
+    /// ([`crate::icon`]); a library built before icons reports none and is
+    /// refused.
+    #[serde(default)]
+    pub icon: String,
     #[serde(default)]
     pub analyzers: Vec<String>,
     #[serde(default)]

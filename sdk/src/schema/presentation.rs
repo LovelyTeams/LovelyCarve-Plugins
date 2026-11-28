@@ -1,6 +1,130 @@
 //! Optional presentation roles, separate from field storage and identity.
-use super::FieldSchema;
+use super::{FieldKind, FieldSchema};
 use serde::{Deserialize, Serialize};
+
+/// A conversation: each record is one message bubble. `body` is the
+/// message text; the time, the sender and the direction head the bubble
+/// when declared. Visible fields without a role are shown under the
+/// bubble, so the view loses no data.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct MessageLayout {
+    /// The message text (a `text` field).
+    pub body: String,
+    /// When the message was sent or received (a `timestamp` field).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<String>,
+    /// Who sent it: a number, an account or a name (a `text` field).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender: Option<String>,
+    /// True for messages the evidence's owner sent (a `bool` field); they
+    /// sit on the other side of the conversation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outgoing: Option<String>,
+}
+
+impl MessageLayout {
+    pub fn new(body: impl Into<String>) -> Self {
+        Self {
+            body: body.into(),
+            time: None,
+            sender: None,
+            outgoing: None,
+        }
+    }
+
+    pub fn time(mut self, field: impl Into<String>) -> Self {
+        self.time = Some(field.into());
+        self
+    }
+
+    pub fn sender(mut self, field: impl Into<String>) -> Self {
+        self.sender = Some(field.into());
+        self
+    }
+
+    pub fn outgoing(mut self, field: impl Into<String>) -> Self {
+        self.outgoing = Some(field.into());
+        self
+    }
+
+    pub(super) fn validate(&self, fields: &[FieldSchema]) -> Result<(), String> {
+        let mut roles = std::collections::HashSet::new();
+        for (role, id, kinds) in [
+            ("body", Some(&self.body), &[FieldKind::Text][..]),
+            ("time", self.time.as_ref(), &[FieldKind::Timestamp][..]),
+            (
+                "sender",
+                self.sender.as_ref(),
+                &[FieldKind::Text, FieldKind::Enum][..],
+            ),
+            ("outgoing", self.outgoing.as_ref(), &[FieldKind::Bool][..]),
+        ] {
+            let Some(id) = id else {
+                continue;
+            };
+            let field = fields
+                .iter()
+                .find(|field| &field.id == id)
+                .ok_or_else(|| format!("message layout {role} references unknown field {id}"))?;
+            if !kinds.contains(&field.kind) {
+                return Err(format!(
+                    "message {role} field {id} must be {}",
+                    kinds
+                        .iter()
+                        .map(|kind| kind.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" or ")
+                ));
+            }
+            if (role != "outgoing" && field.hidden) || !roles.insert(id.as_str()) {
+                return Err(format!(
+                    "message {role} field {id} must be visible and used once"
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A grouping field: categories, not measurements (no times, sizes or
+/// fractions), and no lists or JSON, whose cells are not single values.
+pub(super) fn validate_group(fields: &[FieldSchema], id: &str) -> Result<(), String> {
+    let field = fields
+        .iter()
+        .find(|field| field.id == id)
+        .ok_or_else(|| format!("group references unknown field {id}"))?;
+    match field.kind {
+        FieldKind::Text
+        | FieldKind::Enum
+        | FieldKind::Bool
+        | FieldKind::Int
+        | FieldKind::Path
+        | FieldKind::Ip
+        | FieldKind::Hash => Ok(()),
+        FieldKind::Float
+        | FieldKind::Timestamp
+        | FieldKind::Size
+        | FieldKind::Duration
+        | FieldKind::List
+        | FieldKind::Json => Err(format!(
+            "group field {id} is {}; group by a text, enum, bool, int, path, ip or hash field",
+            field.kind.as_str()
+        )),
+    }
+}
+
+/// The deletion flag is a `bool` field.
+pub(super) fn validate_deleted(fields: &[FieldSchema], id: &str) -> Result<(), String> {
+    let field = fields
+        .iter()
+        .find(|field| field.id == id)
+        .ok_or_else(|| format!("deleted references unknown field {id}"))?;
+    if field.kind == FieldKind::Bool {
+        Ok(())
+    } else {
+        Err(format!("deleted field {id} must be bool"))
+    }
+}
 
 /// A vertical property list. Each record contributes one named value;
 /// optional secondary text (for example an original key) sits below its label.
@@ -98,6 +222,52 @@ mod tests {
             PropertyLayout::new("value"),
         ] {
             assert!(schema().properties(layout).validate().is_err());
+        }
+    }
+
+    fn sms() -> RecordSchema {
+        RecordSchema::new("test.sms", "短信")
+            .field(FieldSchema::new("number", "号码", FieldKind::Text))
+            .field(FieldSchema::new("content", "内容", FieldKind::Text))
+            .field(FieldSchema::new("time", "时间", FieldKind::Timestamp))
+            .field(FieldSchema::new("sent", "发出", FieldKind::Bool).hidden())
+            .field(FieldSchema::new("folder", "文件夹", FieldKind::Text))
+            .field(FieldSchema::new("removed", "已删除", FieldKind::Bool).hidden())
+            .field(FieldSchema::new("size", "大小", FieldKind::Size))
+    }
+
+    #[test]
+    fn messages_groups_and_deletion_flags_name_fields_of_the_right_kind() {
+        let layout = MessageLayout::new("content")
+            .time("time")
+            .sender("number")
+            .outgoing("sent");
+        let schema = sms().messages(layout).group("folder").deleted("removed");
+        schema.validate().expect("valid roles");
+        let encoded = rmp_serde::to_vec_named(&schema).expect("serialize");
+        assert_eq!(
+            rmp_serde::from_slice::<RecordSchema>(&encoded).expect("decode"),
+            schema
+        );
+        let plain = rmp_serde::to_vec_named(&sms()).expect("serialize");
+        for role in ["messages", "group", "deleted", "icon"] {
+            assert!(
+                !plain
+                    .windows(role.len())
+                    .any(|bytes| bytes == role.as_bytes()),
+                "{role} is serialized without being declared"
+            );
+        }
+        for invalid in [
+            sms().messages(MessageLayout::new("missing")),
+            sms().messages(MessageLayout::new("time")),
+            sms().messages(MessageLayout::new("content").sender("content")),
+            sms().messages(MessageLayout::new("content").outgoing("number")),
+            sms().group("size"),
+            sms().group("missing"),
+            sms().deleted("folder"),
+        ] {
+            assert!(invalid.validate().is_err(), "{invalid:?}");
         }
     }
 }

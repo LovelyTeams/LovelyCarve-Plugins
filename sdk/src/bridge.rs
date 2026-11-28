@@ -382,7 +382,9 @@ mod tests {
     }
 
     fn test_plugin() -> Plugin {
-        Plugin::new("org.test.bridge").analyzer("head", head)
+        Plugin::new("org.test.bridge")
+            .icon(crate::icon::EXAMPLE_ICON)
+            .analyzer("head", head)
     }
 
     unsafe extern "C" fn test_entry(host: *const HostApiV1, plugin: *mut PluginApiV1) -> i32 {

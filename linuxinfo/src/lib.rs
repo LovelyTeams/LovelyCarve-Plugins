@@ -263,8 +263,8 @@ fn linux_base_info(run: &Run) -> Result<()> {
 }
 
 fn plugin() -> Plugin {
-    records::register(Plugin::new("org.lovelycarve.linuxinfo"))
-        .analyzer("linuxbaseinfo", linux_base_info)
+    let plugin = Plugin::new("org.lovelycarve.linuxinfo").icon(include_str!("../icons/plugin.svg"));
+    records::register(plugin).analyzer("linuxbaseinfo", linux_base_info)
 }
 
 export_plugin!(plugin);

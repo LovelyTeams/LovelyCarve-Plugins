@@ -2,7 +2,7 @@
 # live in locales/<locale>.toml under stable keys.
 id = "org.lovelycarve.linuxinfo"
 name = "Linux信息"
-version = "2.0.0"
+version = "2.1.0"
 description = "识别出的 Linux 系统的基本信息：系统、用户、登录、网络、服务、软件与用户痕迹"
 publisher = "LovelyTeams"
 license = "AGPL-3.0-only"

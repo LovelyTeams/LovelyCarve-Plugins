@@ -1,6 +1,6 @@
 # LovelyCarve-Plugins
 
-[LovelyCarve](https://github.com/LovelyTeams/LovelyCarve) 的插件工作区，以 Git 子模块方式部署在主仓库的 `plugins/`。插件遵循 LPP v2：每个插件包由清单、动态库、记录结构（`schema.json`）与语言包组成。
+[LovelyCarve](https://github.com/LovelyTeams/LovelyCarve) 的插件工作区，以 Git 子模块方式部署在主仓库的 `plugins/`。插件遵循 LPP v2：每个插件包由清单、动态库、记录结构（`schema.json`）与语言包组成。插件本身和它的每种记录类型都必须带一个 SVG 图标，编译进动态库（`Plugin::icon`、`#[record(icon = "icons/<名称>.svg")]`），缺图标的插件不会加载。
 
 | 目录 | 用途 |
 | --- | --- |

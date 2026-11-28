@@ -2,7 +2,13 @@
 //!
 //! ```ignore
 //! #[derive(lovelycarve_plugin::Record)]
-//! #[record(id = "linux.login", label = "登录信息", title = "{user} @ {terminal}")]
+//! #[record(
+//!     id = "linux.login",
+//!     label = "登录信息",
+//!     title = "{user} @ {terminal}",
+//!     icon = "icons/login.svg",
+//!     group = "user",
+//! )]
 //! struct Login {
 //!     #[field(label = "用户", key)]
 //!     user: String,
@@ -21,6 +27,13 @@
 //! `path`, `hash`, `ip`, `enum`). The field id is the Rust field name unless
 //! `rename = "…"` says otherwise. Enum choices are written as
 //! `choices = "success=成功,failure=失败"`.
+//!
+//! `icon = "icons/login.svg"` embeds that SVG file, relative to the crate's
+//! `Cargo.toml`, into the library as the result item's icon. `group` names a
+//! field whose values split the item into sub-items of the result tree,
+//! `deleted` a `bool` field marking deleted records, and
+//! `messages(body = "content", time = "time", sender = "number", outgoing =
+//! "sent")` shows the records as a conversation.
 
 use proc_macro::TokenStream;
 use proc_macro2::{Span, TokenStream as TokenStream2};
@@ -41,6 +54,19 @@ struct RecordAttributes {
     label: Option<String>,
     title: Option<String>,
     category: Option<String>,
+    icon: Option<String>,
+    group: Option<String>,
+    deleted: Option<String>,
+    messages: Option<MessageAttributes>,
+}
+
+/// `messages(body = "…", time = "…", sender = "…", outgoing = "…")`.
+#[derive(Default)]
+struct MessageAttributes {
+    body: Option<String>,
+    time: Option<String>,
+    sender: Option<String>,
+    outgoing: Option<String>,
 }
 
 #[derive(Default)]
@@ -88,6 +114,7 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
     };
     let mut field_schemas = Vec::new();
     let mut field_values = Vec::new();
+    let mut field_ids = Vec::new();
     for field in &fields.named {
         let attributes = field_attributes(field)?;
         if attributes.skip {
@@ -103,6 +130,7 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             .clone()
             .unwrap_or_else(|| ident.to_string().trim_start_matches("r#").to_owned());
         validate_identifier(&id, ident.span(), "field id")?;
+        field_ids.push(id.clone());
         let label = attributes.label.clone().unwrap_or_else(|| id.clone());
         let kind = match &attributes.kind {
             Some(kind) => {
@@ -162,6 +190,60 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
         .category
         .as_ref()
         .map(|category| quote! { .category(#category) });
+    let icon = record.icon.as_ref().map(|path| {
+        let path = format!("/{path}");
+        quote! {
+            .icon(::std::include_str!(::std::concat!(::std::env!("CARGO_MANIFEST_DIR"), #path)))
+        }
+    });
+    let known = |role: &str, field: &str| -> syn::Result<()> {
+        if field_ids.iter().any(|id| id == field) {
+            Ok(())
+        } else {
+            Err(syn::Error::new_spanned(
+                &input.ident,
+                format!("{role} names {field:?}, which is not a field of this record"),
+            ))
+        }
+    };
+    let group = match &record.group {
+        Some(field) => {
+            known("group", field)?;
+            Some(quote! { .group(#field) })
+        }
+        None => None,
+    };
+    let deleted = match &record.deleted {
+        Some(field) => {
+            known("deleted", field)?;
+            Some(quote! { .deleted(#field) })
+        }
+        None => None,
+    };
+    let messages = match &record.messages {
+        Some(layout) => {
+            let body = layout.body.as_ref().ok_or_else(|| {
+                syn::Error::new_spanned(&input.ident, "messages(…) needs body = \"<field>\"")
+            })?;
+            known("messages body", body)?;
+            let mut roles = Vec::new();
+            for (role, field) in [
+                ("time", &layout.time),
+                ("sender", &layout.sender),
+                ("outgoing", &layout.outgoing),
+            ] {
+                if let Some(field) = field {
+                    known(&format!("messages {role}"), field)?;
+                    let method = syn::Ident::new(role, Span::call_site());
+                    roles.push(quote! { .#method(#field) });
+                }
+            }
+            Some(quote! {
+                .messages(::lovelycarve_plugin::schema::MessageLayout::new(#body) #(#roles)*)
+            })
+        }
+        None => None,
+    };
     let (impl_generics, type_generics, where_clause) = input.generics.split_for_impl();
     Ok(quote! {
         impl #impl_generics ::lovelycarve_plugin::Record for #name #type_generics #where_clause {
@@ -171,6 +253,10 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 ::lovelycarve_plugin::schema::RecordSchema::new(#id, #label)
                     #title
                     #category
+                    #icon
+                    #group
+                    #deleted
+                    #messages
                     #(#field_schemas)*
             }
 
@@ -186,6 +272,10 @@ fn record_attributes(input: &DeriveInput) -> syn::Result<RecordAttributes> {
     let mut label = None;
     let mut title = None;
     let mut category = None;
+    let mut icon = None;
+    let mut group = None;
+    let mut deleted = None;
+    let mut messages = None;
     for attribute in input
         .attrs
         .iter()
@@ -201,8 +291,37 @@ fn record_attributes(input: &DeriveInput) -> syn::Result<RecordAttributes> {
                 title = Some(value()?);
             } else if meta.path.is_ident("category") {
                 category = Some(value()?);
+            } else if meta.path.is_ident("icon") {
+                let path = value()?;
+                validate_icon_path(&path, meta.path.span())?;
+                icon = Some(path);
+            } else if meta.path.is_ident("group") {
+                group = Some(value()?);
+            } else if meta.path.is_ident("deleted") {
+                deleted = Some(value()?);
+            } else if meta.path.is_ident("messages") {
+                let mut layout = MessageAttributes::default();
+                meta.parse_nested_meta(|role| {
+                    let value =
+                        || -> syn::Result<String> { Ok(role.value()?.parse::<LitStr>()?.value()) };
+                    if role.path.is_ident("body") {
+                        layout.body = Some(value()?);
+                    } else if role.path.is_ident("time") {
+                        layout.time = Some(value()?);
+                    } else if role.path.is_ident("sender") {
+                        layout.sender = Some(value()?);
+                    } else if role.path.is_ident("outgoing") {
+                        layout.outgoing = Some(value()?);
+                    } else {
+                        return Err(role.error("expected body, time, sender or outgoing"));
+                    }
+                    Ok(())
+                })?;
+                messages = Some(layout);
             } else {
-                return Err(meta.error("expected id, label, title or category"));
+                return Err(meta.error(
+                    "expected id, label, title, category, icon, group, deleted or messages",
+                ));
             }
             Ok(())
         })?;
@@ -219,7 +338,28 @@ fn record_attributes(input: &DeriveInput) -> syn::Result<RecordAttributes> {
         label,
         title,
         category,
+        icon,
+        group,
+        deleted,
+        messages,
     })
+}
+
+/// An icon is an `.svg` file inside the crate, named relative to its
+/// `Cargo.toml`.
+fn validate_icon_path(path: &str, span: Span) -> syn::Result<()> {
+    let relative = !path.is_empty()
+        && !path.starts_with(['/', '\\'])
+        && !path.contains(':')
+        && path.split(['/', '\\']).all(|part| part != "..");
+    if relative && path.to_ascii_lowercase().ends_with(".svg") {
+        Ok(())
+    } else {
+        Err(syn::Error::new(
+            span,
+            format!("icon {path:?} must be an .svg file relative to the crate's Cargo.toml"),
+        ))
+    }
 }
 
 fn field_attributes(field: &syn::Field) -> syn::Result<FieldAttributes> {

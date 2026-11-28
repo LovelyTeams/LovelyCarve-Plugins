@@ -68,6 +68,10 @@ struct RecordType {
     id: &'static str,
     label: &'static str,
     title: &'static str,
+    /// The result item's icon (`icons/<name>.svg`, compiled in).
+    icon: &'static str,
+    /// The field whose values split the item in the result tree.
+    group: Option<&'static str>,
     fields: &'static [Field],
 }
 
@@ -101,6 +105,8 @@ const TYPES: &[RecordType] = &[
         id: "linux.systeminfo",
         label: "系统信息",
         title: "{name}",
+        icon: include_str!("../icons/systeminfo.svg"),
+        group: None,
         fields: &[
             field("name", "名称", Text, &["@title"]).key(),
             field("key", "英文名称", Text, &["linux.key"]),
@@ -111,12 +117,16 @@ const TYPES: &[RecordType] = &[
         id: "linux.timezone",
         label: "时区信息",
         title: "{timezone}",
+        icon: include_str!("../icons/timezone.svg"),
+        group: None,
         fields: &[field("timezone", "时区", Text, &["linux.timezone", "@value"]).key()],
     },
     RecordType {
         id: "linux.host",
         label: "Hosts",
         title: "{hostname}",
+        icon: include_str!("../icons/host.svg"),
+        group: None,
         fields: &[
             field("hostname", "主机名", Text, &["linux.hostname", "@title"]).key(),
             field("address", "IP", Ip, &["linux.address", "@value"]),
@@ -128,6 +138,8 @@ const TYPES: &[RecordType] = &[
         id: "linux.user",
         label: "用户列表",
         title: "{username}",
+        icon: include_str!("../icons/user.svg"),
+        group: Some("user_class"),
         fields: &[
             field("username", "用户名", Text, &["linux.username", "@value"]).key(),
             field("uid", "UID", Int, &["linux.uid"]),
@@ -175,6 +187,8 @@ const TYPES: &[RecordType] = &[
         id: "linux.group",
         label: "用户组",
         title: "{group}",
+        icon: include_str!("../icons/group.svg"),
+        group: None,
         fields: &[
             field("group", "组名", Text, &["linux.group", "@value"]).key(),
             field("gid", "GID", Int, &["linux.group_gid"]),
@@ -185,18 +199,24 @@ const TYPES: &[RecordType] = &[
         id: "linux.login",
         label: "登录信息",
         title: "{user} @ {terminal}",
+        icon: include_str!("../icons/login.svg"),
+        group: Some("user"),
         fields: LOGIN_FIELDS,
     },
     RecordType {
         id: "linux.loginfail",
         label: "登录失败",
         title: "{user} @ {terminal}",
+        icon: include_str!("../icons/loginfail.svg"),
+        group: Some("user"),
         fields: LOGIN_FAILURE_FIELDS,
     },
     RecordType {
         id: "linux.boot",
         label: "开机时间",
         title: "{event}",
+        icon: include_str!("../icons/boot.svg"),
+        group: None,
         fields: &[
             field("event", "事件", Text, &["linux.event", "@value"]).key(),
             field("time", "时间", Time, &["linux.time"]).timeline("boot"),
@@ -207,6 +227,8 @@ const TYPES: &[RecordType] = &[
         id: "linux.shutdown",
         label: "关机时间",
         title: "{event}",
+        icon: include_str!("../icons/shutdown.svg"),
+        group: None,
         fields: &[
             field("event", "事件", Text, &["linux.event", "@value"]).key(),
             field("time", "时间", Time, &["linux.time"]).timeline("shutdown"),
@@ -217,6 +239,8 @@ const TYPES: &[RecordType] = &[
         id: "linux.network",
         label: "网络信息",
         title: "{iface}",
+        icon: include_str!("../icons/network.svg"),
+        group: Some("origin"),
         fields: &[
             field("iface", "接口", Text, &["linux.iface", "@value"]).key(),
             field(
@@ -266,6 +290,8 @@ const TYPES: &[RecordType] = &[
         id: "linux.usb",
         label: "USB使用记录",
         title: "{detail}",
+        icon: include_str!("../icons/usb.svg"),
+        group: None,
         fields: &[
             field("log", "日志文件", Text, &["linux.log", "@value"]).key(),
             field("detail", "详情", Text, &["linux.detail"]),
@@ -281,6 +307,8 @@ const TYPES: &[RecordType] = &[
         id: "linux.service",
         label: "服务列表",
         title: "{name}",
+        icon: include_str!("../icons/service.svg"),
+        group: None,
         fields: &[
             field("name", "服务名", Text, &["@value"]).key(),
             field("unit", "单元文件", Path, &["linux.source"]),
@@ -297,6 +325,8 @@ const TYPES: &[RecordType] = &[
         id: "linux.autostart",
         label: "开机启动项",
         title: "{name}",
+        icon: include_str!("../icons/autostart.svg"),
+        group: None,
         fields: &[
             field("name", "名称", Text, &["linux.name", "@value"]).key(),
             field("origin", "来源", Text, &["linux.source"]),
@@ -310,6 +340,8 @@ const TYPES: &[RecordType] = &[
         id: "linux.software",
         label: "软件信息",
         title: "{name}",
+        icon: include_str!("../icons/software.svg"),
+        group: Some("manager"),
         fields: &[
             field("name", "包名", Text, &["linux.software", "@value"]).key(),
             field("version", "版本", Text, &["linux.version"]),
@@ -327,6 +359,8 @@ const TYPES: &[RecordType] = &[
         id: "linux.cron",
         label: "定时任务",
         title: "{command}",
+        icon: include_str!("../icons/cron.svg"),
+        group: Some("user"),
         fields: &[
             field("user", "用户", Text, &["linux.user"]),
             field("schedule", "调度", Text, &["linux.schedule"]),
@@ -337,6 +371,8 @@ const TYPES: &[RecordType] = &[
         id: "linux.shellhistory",
         label: "命令历史",
         title: "{command}",
+        icon: include_str!("../icons/shellhistory.svg"),
+        group: Some("user"),
         fields: &[
             field("user", "用户", Text, &["linux.user"]),
             field("shell", "Shell", Text, &["linux.shell"]),
@@ -349,6 +385,8 @@ const TYPES: &[RecordType] = &[
         id: "linux.recent",
         label: "应用程序最近访问",
         title: "{application}",
+        icon: include_str!("../icons/recent.svg"),
+        group: Some("user"),
         fields: &[
             field("user", "用户", Text, &["linux.user"]),
             field("application", "应用", Text, &["recent.application_name"]).key(),
@@ -392,22 +430,26 @@ const SOURCE_ATTRIBUTES: &[&str] = &[
 
 impl RecordType {
     fn schema(&self) -> RecordSchema {
-        let schema = self.fields.iter().fold(
-            RecordSchema::new(self.id, self.label).title(self.title),
-            |schema, field| {
-                let mut built = FieldSchema::new(field.id, field.label, field.kind);
-                if field.key {
-                    built = built.key();
-                }
-                if field.hidden {
-                    built = built.hidden();
-                }
-                if let Some(role) = field.timeline {
-                    built = built.timeline(role);
-                }
-                schema.field(built)
-            },
-        );
+        let schema = RecordSchema::new(self.id, self.label)
+            .title(self.title)
+            .icon(self.icon);
+        let schema = match self.group {
+            Some(field) => schema.group(field),
+            None => schema,
+        };
+        let schema = self.fields.iter().fold(schema, |schema, field| {
+            let mut built = FieldSchema::new(field.id, field.label, field.kind);
+            if field.key {
+                built = built.key();
+            }
+            if field.hidden {
+                built = built.hidden();
+            }
+            if let Some(role) = field.timeline {
+                built = built.timeline(role);
+            }
+            schema.field(built)
+        });
         let schema = schema.field(FieldSchema::new("extra", "其他属性", FieldKind::Json).hidden());
         match self.id {
             "linux.systeminfo" => {
@@ -658,6 +700,19 @@ mod tests {
             .map(|record| record.id)
             .collect();
         assert_eq!(properties, ["linux.systeminfo", "linux.timezone"]);
+        let plugin = register(Plugin::new("org.lovelycarve.linuxinfo"))
+            .icon(include_str!("../icons/plugin.svg"));
+        plugin
+            .validate()
+            .expect("every record type carries an icon");
+        let mut icons = std::collections::HashSet::new();
+        for record_type in TYPES {
+            assert!(
+                icons.insert(record_type.icon),
+                "{} shares its icon with another record type",
+                record_type.id
+            );
+        }
     }
 
     #[test]

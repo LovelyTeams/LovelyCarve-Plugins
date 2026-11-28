@@ -1,6 +1,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use crate::{
+    icon::validate_plugin_icons,
     protocol::Hello,
     record::{profile_fact_schema, Record},
     schema::{schema_hash, validate_identifier, RecordSchema, MAX_RECORD_TYPES},
@@ -15,9 +16,11 @@ pub const SDK_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// [`crate::export_plugin!`] builds one per instance. The id must match the
 /// package manifest, every analyzer the manifest declares must be
 /// registered under its id, and every record type an analyzer emits must
-/// be registered with [`Plugin::record`].
+/// be registered with [`Plugin::record`]. The plugin and each of its record
+/// types carry an SVG icon compiled into the library ([`crate::icon`]).
 pub struct Plugin {
     pub(crate) id: String,
+    pub(crate) icon: String,
     pub(crate) records: Vec<RecordSchema>,
     pub(crate) analyzers: Vec<(String, Box<dyn Analyzer>)>,
     pub(crate) parsers: Vec<Box<dyn FileSystemParser>>,
@@ -27,10 +30,18 @@ impl Plugin {
     pub fn new(id: impl Into<String>) -> Self {
         Self {
             id: id.into(),
+            icon: String::new(),
             records: vec![profile_fact_schema()],
             analyzers: Vec::new(),
             parsers: Vec::new(),
         }
+    }
+
+    /// Sets the plugin's icon, an SVG document compiled into the library:
+    /// `.icon(include_str!("../icons/plugin.svg"))`. Required.
+    pub fn icon(mut self, svg: impl Into<String>) -> Self {
+        self.icon = svg.into();
+        self
     }
 
     /// Registers a record type.
@@ -80,7 +91,7 @@ impl Plugin {
                 return Err(format!("analyzer {id} is registered twice"));
             }
         }
-        Ok(())
+        validate_plugin_icons(&self.icon, &self.records)
     }
 
     pub(crate) fn hello(&self) -> Hello {
@@ -88,6 +99,7 @@ impl Plugin {
             protocol: PROTOCOL_VERSION,
             plugin: self.id.clone(),
             sdk: SDK_VERSION.to_owned(),
+            icon: self.icon.clone(),
             analyzers: self.analyzers.iter().map(|(id, _)| id.clone()).collect(),
             filesystems: self
                 .parsers
