@@ -1,8 +1,7 @@
-//! Text and value helpers with the semantics of the reference Python
-//! implementation (`str.strip`, `str.split`, truthiness).
+//! Text helpers with the semantics of the reference Python implementation
+//! (`str.strip`, `str.split`).
 
 use chrono::{DateTime, Datelike, Utc};
-use lovelycarve_plugin::{Attributes, Value};
 
 /// Python `str.isspace()`: Unicode whitespace plus the `\x1c`–`\x1f`
 /// separators.
@@ -129,27 +128,6 @@ pub fn cidr_to_mask(prefix: &str) -> String {
         .map(|shift| ((bits >> shift) & 0xFF).to_string())
         .collect::<Vec<_>>()
         .join(".")
-}
-
-/// Python truthiness of a result value.
-pub fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Nil => false,
-        Value::Boolean(flag) => *flag,
-        Value::Integer(number) => number.as_i64() != Some(0),
-        Value::F32(number) => *number != 0.0,
-        Value::F64(number) => *number != 0.0,
-        Value::String(text) => !text.as_bytes().is_empty(),
-        Value::Binary(bytes) => !bytes.is_empty(),
-        Value::Array(items) => !items.is_empty(),
-        Value::Map(entries) => !entries.is_empty(),
-        Value::Ext(..) => true,
-    }
-}
-
-/// Drops falsy attributes (`{k: v for k, v in … if v}`).
-pub fn retain_truthy(attributes: &mut Attributes) {
-    attributes.retain(|_, value| truthy(value));
 }
 
 #[cfg(test)]

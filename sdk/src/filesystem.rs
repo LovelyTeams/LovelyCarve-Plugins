@@ -12,8 +12,14 @@ use crate::{value, Error, Result, Source};
 /// opens it with the most confident one. Implementations must be
 /// thread-safe: calls for different sources can arrive concurrently.
 pub trait FileSystemParser: Send + Sync {
-    /// Filesystem name; must match a `filesystem` capability in plugin.toml.
+    /// Filesystem name, reported in the package descriptor.
     fn filesystem(&self) -> &str;
+
+    /// Rank among parsers that match a source with equal confidence; higher
+    /// wins.
+    fn priority(&self) -> i32 {
+        0
+    }
 
     /// Confidence (0.0 – 1.0) that `source` holds this filesystem. Probing
     /// should read only a few blocks.

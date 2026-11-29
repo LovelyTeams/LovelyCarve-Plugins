@@ -31,9 +31,11 @@
 //! `icon = "icons/login.svg"` embeds that SVG file, relative to the crate's
 //! `Cargo.toml`, into the library as the result item's icon. `group` names a
 //! field whose values split the item into sub-items of the result tree,
-//! `deleted` a `bool` field marking deleted records, and
+//! `deleted` a `bool` field marking deleted records,
 //! `messages(body = "content", time = "time", sender = "number", outgoing =
-//! "sent")` shows the records as a conversation.
+//! "sent")` shows the records as a conversation, and
+//! `properties(value = "value", label = "name", secondary = "key")` as a
+//! vertical list of properties.
 
 use proc_macro::TokenStream;
 use proc_macro2::{Span, TokenStream as TokenStream2};
@@ -58,6 +60,7 @@ struct RecordAttributes {
     group: Option<String>,
     deleted: Option<String>,
     messages: Option<MessageAttributes>,
+    properties: Option<PropertyAttributes>,
 }
 
 /// `messages(body = "…", time = "…", sender = "…", outgoing = "…")`.
@@ -67,6 +70,14 @@ struct MessageAttributes {
     time: Option<String>,
     sender: Option<String>,
     outgoing: Option<String>,
+}
+
+/// `properties(value = "…", label = "…", secondary = "…")`.
+#[derive(Default)]
+struct PropertyAttributes {
+    value: Option<String>,
+    label: Option<String>,
+    secondary: Option<String>,
 }
 
 #[derive(Default)]
@@ -244,6 +255,26 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
         }
         None => None,
     };
+    let properties = match &record.properties {
+        Some(layout) => {
+            let value = layout.value.as_ref().ok_or_else(|| {
+                syn::Error::new_spanned(&input.ident, "properties(…) needs value = \"<field>\"")
+            })?;
+            known("properties value", value)?;
+            let mut roles = Vec::new();
+            for (role, field) in [("label", &layout.label), ("secondary", &layout.secondary)] {
+                if let Some(field) = field {
+                    known(&format!("properties {role}"), field)?;
+                    let method = syn::Ident::new(role, Span::call_site());
+                    roles.push(quote! { .#method(#field) });
+                }
+            }
+            Some(quote! {
+                .properties(::lovelycarve_plugin::schema::PropertyLayout::new(#value) #(#roles)*)
+            })
+        }
+        None => None,
+    };
     let (impl_generics, type_generics, where_clause) = input.generics.split_for_impl();
     Ok(quote! {
         impl #impl_generics ::lovelycarve_plugin::Record for #name #type_generics #where_clause {
@@ -258,6 +289,7 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                     #deleted
                     #messages
                     #(#field_schemas)*
+                    #properties
             }
 
             fn values(&self) -> ::std::vec::Vec<::lovelycarve_plugin::Value> {
@@ -276,6 +308,7 @@ fn record_attributes(input: &DeriveInput) -> syn::Result<RecordAttributes> {
     let mut group = None;
     let mut deleted = None;
     let mut messages = None;
+    let mut properties = None;
     for attribute in input
         .attrs
         .iter()
@@ -318,9 +351,26 @@ fn record_attributes(input: &DeriveInput) -> syn::Result<RecordAttributes> {
                     Ok(())
                 })?;
                 messages = Some(layout);
+            } else if meta.path.is_ident("properties") {
+                let mut layout = PropertyAttributes::default();
+                meta.parse_nested_meta(|role| {
+                    let value =
+                        || -> syn::Result<String> { Ok(role.value()?.parse::<LitStr>()?.value()) };
+                    if role.path.is_ident("value") {
+                        layout.value = Some(value()?);
+                    } else if role.path.is_ident("label") {
+                        layout.label = Some(value()?);
+                    } else if role.path.is_ident("secondary") {
+                        layout.secondary = Some(value()?);
+                    } else {
+                        return Err(role.error("expected value, label or secondary"));
+                    }
+                    Ok(())
+                })?;
+                properties = Some(layout);
             } else {
                 return Err(meta.error(
-                    "expected id, label, title, category, icon, group, deleted or messages",
+                    "expected id, label, title, category, icon, group, deleted, messages or properties",
                 ));
             }
             Ok(())
@@ -342,6 +392,7 @@ fn record_attributes(input: &DeriveInput) -> syn::Result<RecordAttributes> {
         group,
         deleted,
         messages,
+        properties,
     })
 }
 

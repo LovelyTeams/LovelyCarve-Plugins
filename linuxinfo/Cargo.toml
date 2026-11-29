@@ -1,9 +1,9 @@
 [package]
 name = "linuxinfo-plugin"
-version = "2.1.0"
+version = "3.0.0"
 edition = "2021"
 license.workspace = true
-description = "LovelyCarve Linux base-information system analyzer (linuxbaseinfo)"
+description = "LovelyCarve Linux base-information analyzers"
 publish = false
 
 [lib]

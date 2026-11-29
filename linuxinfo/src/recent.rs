@@ -1,38 +1,42 @@
 //! GTK recent documents (XBEL). URIs and application commands remain inert.
-use lovelycarve_plugin::{Attributes, Error, Result, Value, View};
+use lovelycarve_plugin::{Error, Result, View};
 use quick_xml::{
     events::{BytesStart, Event},
     Reader,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::item::Artifact;
+use crate::records::{integer, present, present_optional, timestamp, Found, Origin, Recent};
 
-fn fields(element: &BytesStart<'_>) -> Result<Attributes> {
+/// An element's attributes by lowercase local name.
+type Fields = BTreeMap<String, String>;
+
+fn fields(element: &BytesStart<'_>) -> Result<Fields> {
     element
         .attributes()
         .map(|attribute| {
             let attribute = attribute.map_err(|error| Error::plugin(error.to_string()))?;
             Ok((
-                format!(
-                    "recent.{}",
-                    String::from_utf8_lossy(attribute.key.local_name().as_ref()).to_lowercase()
-                ),
-                Value::from(
-                    attribute
-                        .unescape_value()
-                        .map_err(|error| Error::plugin(error.to_string()))?
-                        .into_owned(),
-                ),
+                String::from_utf8_lossy(attribute.key.local_name().as_ref()).to_lowercase(),
+                attribute
+                    .unescape_value()
+                    .map_err(|error| Error::plugin(error.to_string()))?
+                    .into_owned(),
             ))
         })
         .collect()
 }
 
-fn parse(bytes: &[u8], user: &str, source: &str) -> Result<Vec<Artifact>> {
+/// A bookmark being read: its own attributes and its MIME type.
+struct Bookmark {
+    fields: Fields,
+    mime: Option<String>,
+}
+
+fn parse(bytes: &[u8], user: &str, source: &str) -> Result<Vec<Found<Recent>>> {
     let mut reader = Reader::from_reader(bytes);
     let mut records = Vec::new();
-    let mut bookmark: Option<Attributes> = None;
+    let mut bookmark: Option<Bookmark> = None;
     let mut events = 0;
     let mut stack = Vec::new();
     let mut root_seen = false;
@@ -55,41 +59,38 @@ fn parse(bytes: &[u8], user: &str, source: &str) -> Result<Vec<Artifact>> {
                         if bookmark.is_some() {
                             return Err(Error::plugin("XBEL bookmark 嵌套"));
                         }
-                        bookmark = Some(fields(&element)?);
+                        bookmark = Some(Bookmark {
+                            fields: fields(&element)?,
+                            mime: None,
+                        });
                     }
                     b"mime-type" => {
-                        if let Some(attributes) = &mut bookmark {
-                            if let Some(value) = fields(&element)?.get("recent.type") {
-                                attributes.insert("recent.mime", value.clone());
+                        if let Some(bookmark) = &mut bookmark {
+                            if let Some(mime) = fields(&element)?.remove("type") {
+                                bookmark.mime = Some(mime);
                             }
                         }
                     }
                     b"application" => {
-                        if let Some(attributes) = &bookmark {
-                            let mut attributes = attributes.clone();
-                            for (key, value) in fields(&element)?.iter() {
-                                attributes.insert(
-                                    format!(
-                                        "recent.application_{}",
-                                        key.trim_start_matches("recent.")
-                                    ),
-                                    value.clone(),
-                                );
-                            }
-                            attributes.insert("linux.user", user);
-                            attributes.insert("linux.source", source);
-                            let title = attributes
-                                .get("recent.application_name")
-                                .and_then(Value::as_str)
-                                .unwrap_or("最近访问")
-                                .to_owned();
-                            let value = attributes.get("recent.href").cloned();
-                            records.push(Artifact {
-                                artifact_type: "linux.recent".into(),
-                                title,
-                                value,
-                                attributes,
-                            });
+                        if let Some(bookmark) = &bookmark {
+                            let application = fields(&element)?;
+                            let mark = |key: &str| bookmark.fields.get(key).map(String::as_str);
+                            let app = |key: &str| application.get(key).map(String::as_str);
+                            records.push(Found::new(
+                                Recent {
+                                    user: present(user),
+                                    application: present_optional(app("name")),
+                                    href: present_optional(mark("href")),
+                                    mime: present_optional(bookmark.mime.as_deref()),
+                                    modified: timestamp(mark("modified")),
+                                    application_modified: timestamp(app("modified")),
+                                    application_count: app("count").and_then(integer),
+                                    application_exec: present_optional(app("exec")),
+                                    added: timestamp(mark("added")),
+                                    visited: present_optional(mark("visited")),
+                                },
+                                vec![Origin::file(source)],
+                            ));
                         }
                     }
                     _ => {}
@@ -118,18 +119,13 @@ fn parse(bytes: &[u8], user: &str, source: &str) -> Result<Vec<Artifact>> {
     Ok(records)
 }
 
-pub fn collect(volume: &View) -> Result<Vec<Artifact>> {
+pub fn collect(volume: &View) -> Result<Vec<Found<Recent>>> {
     let mut homes = BTreeSet::new();
     for user in crate::users::parse_passwd(
         crate::evidence::text(volume, "etc/passwd", 8 * 1024 * 1024)?.as_deref(),
     ) {
-        if let (Some(name), Some(home)) = (
-            user.get("linux.username").and_then(Value::as_str),
-            user.get("linux.home").and_then(Value::as_str),
-        ) {
-            if home != "/" && home != "/nonexistent" {
-                homes.insert((name.to_owned(), home.trim_start_matches('/').to_owned()));
-            }
+        if user.home != "/" && user.home != "/nonexistent" {
+            homes.insert((user.name, user.home.trim_start_matches('/').to_owned()));
         }
     }
     let mut records = Vec::new();
@@ -151,12 +147,18 @@ mod tests {
         let records = parse(br#"<xbel xmlns:b="urn:bookmark"><bookmark href="file:///a%20b" modified="2022-05-25T15:30:06Z"><b:mime-type type="text/plain"/><b:application name="gedit" exec="&apos;gedit %u&apos;" count="3"/><b:application name="other" count="1"/></bookmark></xbel>"#, "alice", "a.xbel").unwrap();
         assert_eq!(records.len(), 2);
         assert_eq!(
-            records[0].attributes.get("recent.application_exec"),
-            Some(&"'gedit %u'".into())
+            records[0].record.application_exec.as_deref(),
+            Some("'gedit %u'")
         );
+        assert_eq!(records[0].record.application_count, Some(3));
+        assert_eq!(records[1].record.mime.as_deref(), Some("text/plain"));
         assert_eq!(
-            records[1].attributes.get("recent.mime"),
-            Some(&"text/plain".into())
+            records[1]
+                .record
+                .modified
+                .as_ref()
+                .map(|time| time.as_str()),
+            Some("2022-05-25T15:30:06Z")
         );
         assert!(parse(b"<!DOCTYPE xbel><xbel/>", "a", "a").is_err());
         assert!(parse(b"<xbel><bookmark>", "a", "a").is_err());

@@ -1,7 +1,7 @@
-//! Analyzers and the run they work in.
+//! The run an analyzer works in.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::{Arc, Mutex, PoisonError},
 };
 
@@ -26,27 +26,6 @@ const BATCH_RECORDS: usize = 1000;
 const BATCH_BYTES: usize = 2 * 1024 * 1024;
 /// Largest single encoded record.
 const MAX_RECORD_BYTES: usize = 6 * 1024 * 1024;
-
-/// One analysis function of a plugin, registered with
-/// [`crate::Plugin::analyzer`] under the id its manifest declares.
-///
-/// `run` executes on a host worker thread and may block. It emits records
-/// as it goes ([`Run::emit`] and friends) and returns once the analysis is
-/// complete; an error discards everything the run emitted. Host calls fail
-/// with `CANCELLED` once the run is cancelled; CPU-only loops should poll
-/// [`Run::check_cancelled`].
-pub trait Analyzer: Send + Sync {
-    fn run(&self, run: &Run) -> Result<()>;
-}
-
-impl<F> Analyzer for F
-where
-    F: Fn(&Run) -> Result<()> + Send + Sync,
-{
-    fn run(&self, run: &Run) -> Result<()> {
-        self(run)
-    }
-}
 
 /// The options a run was started with (from the analyzer's declared
 /// `options`).
@@ -140,6 +119,8 @@ pub struct Run {
     profile: Profile,
     locale: String,
     schemas: Arc<HashMap<String, RecordSchema>>,
+    /// The record types the analyzer declares in `emits`.
+    emits: Arc<HashSet<String>>,
     emitter: Mutex<Emitter>,
     summary: Mutex<Option<String>>,
 }
@@ -149,6 +130,7 @@ impl Run {
         context: Context,
         start: RunStart,
         schemas: Arc<HashMap<String, RecordSchema>>,
+        emits: Arc<HashSet<String>>,
     ) -> Self {
         let view = match start.target {
             Target::Files => None,
@@ -169,6 +151,7 @@ impl Run {
             profile: Profile::new(start.profile),
             locale: start.locale,
             schemas,
+            emits,
             emitter: Mutex::default(),
             summary: Mutex::default(),
             context,
@@ -270,7 +253,7 @@ impl Run {
 
     /// Records an evidence profile fact (`timezone`, `hostname`, `users`, …)
     /// that analyzers declaring `requires` on it read in later runs. The
-    /// analyzer must declare the key in its manifest `provides`.
+    /// analyzer declares the key with [`crate::Analyzer::provides`].
     pub fn provide(&self, key: &str, value: impl Into<Value>) -> Result<()> {
         let system = self
             .system()
@@ -339,11 +322,20 @@ impl Run {
     }
 
     fn push(&self, record: WireRecord) -> Result<()> {
+        if !self.emits.contains(&record.record_type) {
+            return Err(Error::new(
+                "UNDECLARED_RECORD_TYPE",
+                format!(
+                    "analyzer {} does not declare record type {} (Analyzer::emits)",
+                    self.analyzer, record.record_type
+                ),
+            ));
+        }
         let schema = self.schemas.get(&record.record_type).ok_or_else(|| {
             Error::new(
                 "UNKNOWN_RECORD_TYPE",
                 format!(
-                    "record type {} is not registered with Plugin::record",
+                    "record type {} is not registered on the plugin",
                     record.record_type
                 ),
             )

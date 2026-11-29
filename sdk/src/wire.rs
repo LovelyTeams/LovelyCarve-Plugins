@@ -1,5 +1,5 @@
-//! LPP frames between LovelyCarve and `lc-plugin-host`: a four-byte
-//! big-endian payload length followed by a MessagePack map.
+//! Frames between LovelyCarve and `lc-plugin-host`: a four-byte big-endian
+//! payload length followed by a MessagePack map.
 //!
 //! Plugins never see frames — the C ABI carries bare method payloads — but
 //! the host and the out-of-process loader share these definitions.
@@ -9,8 +9,10 @@ use std::io::{self, Read, Write};
 use rmpv::Value;
 use serde::{Deserialize, Serialize};
 
-/// LPP version: 2 (typed record streams). Version 1 plugins are refused.
-pub const PROTOCOL_VERSION: u16 = 2;
+/// Version of the frames and payloads. `lc-plugin-host` ships with
+/// LovelyCarve, so the two always agree; the number only guards against a
+/// loader of another build.
+pub const PROTOCOL_VERSION: u16 = 3;
 pub const MAX_FRAME_SIZE: usize = 8 * 1024 * 1024;
 
 fn nil() -> Value {

@@ -3,8 +3,9 @@
 //! Every plugin ships its own icon ([`crate::Plugin::icon`]) and one per
 //! record type it registers ([`crate::RecordSchema::icon`], or
 //! `#[record(icon = "icons/user.svg")]`), usually embedded with
-//! `include_str!`. They reach the host in `plugin.hello`, the build writes
-//! them into `schema.json`, and record-type icons are kept with the stored
+//! `include_str!`. They are part of the package descriptor the build writes
+//! to `plugin.json` and the library reports in `plugin.hello`, and
+//! record-type icons are kept with the stored
 //! schema, so results keep their icons after the plugin is removed.
 //!
 //! LovelyCarve shows an icon as an image, never as markup of the page: a

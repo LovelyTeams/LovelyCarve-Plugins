@@ -1,7 +1,7 @@
-//! LPP v2 method names and payloads, shared by the SDK, `lc-plugin-host`
-//! and LovelyCarve. Payloads are MessagePack maps with these field names
+//! Method names and payloads, shared by the SDK, `lc-plugin-host` and
+//! LovelyCarve. Payloads are MessagePack maps with these field names
 //! (`rmp_serde::to_vec_named`); unknown fields are ignored, so a later
-//! minor revision can add optional fields without breaking either side.
+//! revision can add optional fields without breaking either side.
 //!
 //! Host → plugin: `run.start`, `plugin.shutdown`, and the frozen `fs.*`
 //! filesystem methods. Plugin → host: `run.*` (records, warnings,
@@ -13,8 +13,8 @@ use std::collections::BTreeMap;
 use rmpv::Value;
 use serde::{Deserialize, Serialize};
 
+use crate::descriptor::Descriptor;
 use crate::record::{Severity, SourceRef};
-use crate::schema::RecordSchema;
 
 pub use crate::wire::PROTOCOL_VERSION;
 
@@ -47,27 +47,13 @@ pub const MAX_LIST_PAGE: u64 = 512;
 /// Most records of one `run.emit` batch.
 pub const MAX_BATCH_RECORDS: usize = 4096;
 
-/// `plugin.hello`: what the library implements, from its own code.
+/// `plugin.hello`: the library's own descriptor, from its code. The host
+/// refuses a library whose descriptor hash differs from its package's
+/// `plugin.json`.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Hello {
     pub protocol: u16,
-    /// Plugin id; must equal the manifest's.
-    pub plugin: String,
-    /// SDK version the library was built with.
-    pub sdk: String,
-    /// The plugin's icon, an SVG document compiled into the library
-    /// ([`crate::icon`]); a library built before icons reports none and is
-    /// refused.
-    #[serde(default)]
-    pub icon: String,
-    #[serde(default)]
-    pub analyzers: Vec<String>,
-    #[serde(default)]
-    pub filesystems: Vec<String>,
-    #[serde(default)]
-    pub records: Vec<RecordSchema>,
-    /// [`crate::schema::schema_hash`] of `records`.
-    pub schema_hash: String,
+    pub descriptor: Descriptor,
 }
 
 /// The host's answer to `plugin.hello`.

@@ -3,11 +3,11 @@
 use chrono::{DateTime, NaiveDate};
 use std::collections::HashMap;
 
-use lovelycarve_plugin::{text::split_lines, Attributes, Result, Value, View};
+use lovelycarve_plugin::{text::split_lines, Result, View};
 
 use crate::{
-    item::Artifact,
-    text::{clean_text, is_digits, is_space, retain_truthy, split_whitespace},
+    records::{timestamp, Found, Origin, Usb},
+    text::{clean_text, is_digits, is_space, split_whitespace},
 };
 
 const USB_LOG_MARKERS: [&str; 12] = [
@@ -44,6 +44,7 @@ const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 const LOG_CAP: u64 = 16 * 1024 * 1024;
+const LOCAL_TIME_BASIS: &str = "日志本地时间；若补足年份，则来自源文件修改时间";
 
 /// Local clock of a syslog line prefix `Mon dd HH:MM:SS` in `year`
 /// (`^[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}`).
@@ -79,10 +80,10 @@ pub fn syslog_timestamp(line: &str, year: i32) -> Option<String> {
 }
 
 /// USB log lines. Lines with an explicit time that mark storage or mount
-/// events also carry it as `linux.timeline_time`, the only ones that go on
-/// the case timeline.
-pub fn collect(volume: &View) -> Result<Vec<Artifact>> {
-    let mut artifacts = Vec::new();
+/// events also carry it as `event_time`, the only ones that go on the case
+/// timeline.
+pub fn collect(volume: &View) -> Result<Vec<Found<Usb>>> {
+    let mut found = Vec::new();
     let nodes = crate::list_or_empty(volume, "var/log")?;
     let logs: HashMap<_, _> = nodes
         .into_iter()
@@ -120,34 +121,28 @@ pub fn collect(volume: &View) -> Result<Vec<Artifact>> {
                 .and_then(|prefix| DateTime::parse_from_rfc3339(prefix).ok())
                 .map(|time| time.to_rfc3339());
             let local = year.and_then(|year| syslog_timestamp(raw_line, year));
-            let mut attributes = Attributes::new();
-            attributes.insert("linux.log", name);
-            attributes.insert("linux.detail", detail);
-            attributes.insert("linux.source", source.as_str());
-            attributes.insert("source.line", (index + 1) as u64);
-            attributes.insert_optional("linux.time", explicit.as_deref());
-            attributes.insert_optional("linux.local_time", local);
-            if explicit.is_none() {
-                attributes.insert(
-                    "linux.time_basis",
-                    "日志本地时间；若补足年份，则来自源文件修改时间",
-                );
-            } else if TIMELINE_MARKERS
-                .iter()
-                .any(|marker| raw_line.contains(marker))
-            {
-                attributes.insert_optional("linux.timeline_time", explicit.as_deref());
-            }
-            retain_truthy(&mut attributes);
-            artifacts.push(Artifact {
-                artifact_type: "linux.usb".to_owned(),
-                title: "USB 使用记录".to_owned(),
-                value: Some(Value::from(name)),
-                attributes,
-            });
+            let on_timeline = explicit.is_some()
+                && TIMELINE_MARKERS
+                    .iter()
+                    .any(|marker| raw_line.contains(marker));
+            found.push(Found::new(
+                Usb {
+                    log: name.to_owned(),
+                    detail,
+                    time: timestamp(explicit.as_deref()),
+                    local_time: timestamp(local.as_deref()),
+                    time_basis: explicit.is_none().then(|| LOCAL_TIME_BASIS.to_owned()),
+                    event_time: if on_timeline {
+                        timestamp(explicit.as_deref())
+                    } else {
+                        None
+                    },
+                },
+                vec![Origin::line(source.as_str(), (index + 1) as u64)],
+            ));
         }
     }
-    Ok(artifacts)
+    Ok(found)
 }
 
 #[cfg(test)]

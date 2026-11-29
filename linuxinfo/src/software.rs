@@ -2,12 +2,12 @@
 
 use std::{collections::HashMap, io::Write as _};
 
-use lovelycarve_plugin::{text::split_lines, Attributes, Error, LogLevel, Result, Value, View};
+use lovelycarve_plugin::{text::split_lines, Error, LogLevel, Result, View};
 use rusqlite::{Connection, OpenFlags};
 
 use crate::{
-    item::Artifact,
-    text::{clean_optional, retain_truthy, rfc3339, strip},
+    records::{present, present_optional, timestamp, Found, Origin, Software},
+    text::{clean_optional, rfc3339, strip},
     BINARY_DB_CAP,
 };
 
@@ -28,7 +28,7 @@ const RPM_HEADER_TAGS: [(u32, &str); 8] = [
     (1022, "linux.arch"),
 ];
 
-pub fn parse_dpkg_status(text: Option<&str>) -> Vec<Attributes> {
+pub fn parse_dpkg_status(text: Option<&str>) -> Vec<Software> {
     let mut packages = Vec::new();
     let Some(text) = text.filter(|text| !text.is_empty()) else {
         return packages;
@@ -58,20 +58,22 @@ pub fn parse_dpkg_status(text: Option<&str>) -> Vec<Attributes> {
         };
         if let Some(package) = field("Package").filter(|package| !package.is_empty()) {
             let status = field("Status").unwrap_or_default();
-            let mut attributes = Attributes::new();
-            attributes.insert("linux.software", package);
-            attributes.insert_optional("linux.version", clean_optional(field("Version"), 200));
-            attributes.insert_optional("linux.arch", field("Architecture"));
-            if status.contains("installed") {
-                attributes.insert("linux.status", "已安装");
-            } else {
-                attributes.insert_optional(
-                    "linux.status",
-                    Some(status).filter(|status| !status.is_empty()),
-                );
-            }
-            attributes.insert("linux.source", "dpkg");
-            packages.push(attributes);
+            packages.push(Software {
+                name: present(package),
+                version: clean_optional(field("Version"), 200),
+                release: None,
+                arch: present_optional(field("Architecture")),
+                vendor: None,
+                summary: None,
+                size: None,
+                install_time: None,
+                status: if status.contains("installed") {
+                    Some("已安装".to_owned())
+                } else {
+                    present(status)
+                },
+                manager: "dpkg".to_owned(),
+            });
         }
         paragraph.clear();
     }
@@ -153,8 +155,8 @@ fn be_u32(bytes: &[u8], offset: usize) -> Option<u32> {
     Some(u32::from_be_bytes([field[0], field[1], field[2], field[3]]))
 }
 
-/// Package attributes from an `rpmdb.sqlite` image.
-pub fn parse_rpm_sqlite(data: &[u8]) -> Result<Vec<Attributes>> {
+/// The packages of an `rpmdb.sqlite` image.
+pub fn parse_rpm_sqlite(data: &[u8]) -> Result<Vec<Software>> {
     let scratch = tempfile::Builder::new()
         .prefix("lc-rpm-")
         .tempdir()
@@ -200,27 +202,22 @@ pub fn parse_rpm_sqlite(data: &[u8]) -> Result<Vec<Attributes>> {
             Some(RpmValue::Number(number)) => Some(*number),
             Some(RpmValue::Text(_)) | None => None,
         };
-        let mut attributes = Attributes::new();
-        for name in [
-            "linux.software",
-            "linux.version",
-            "linux.release",
-            "linux.arch",
-            "linux.vendor",
-            "linux.summary",
-        ] {
-            attributes.insert_optional(name, text(name));
-        }
-        attributes.insert_optional(
-            "linux.size",
-            number("linux.size").map(|size| size.to_string()),
-        );
-        attributes.insert_optional(
-            "linux.install_time",
-            number("linux.install_time").and_then(|seconds| rfc3339(i64::from(seconds))),
-        );
-        attributes.insert("linux.source", "rpm");
-        packages.push(attributes);
+        packages.push(Software {
+            name: present_optional(text("linux.software")),
+            version: present_optional(text("linux.version")),
+            release: present_optional(text("linux.release")),
+            arch: present_optional(text("linux.arch")),
+            vendor: present_optional(text("linux.vendor")),
+            summary: present_optional(text("linux.summary")),
+            size: number("linux.size").map(u64::from),
+            install_time: timestamp(
+                number("linux.install_time")
+                    .and_then(|seconds| rfc3339(i64::from(seconds)))
+                    .as_deref(),
+            ),
+            status: None,
+            manager: "rpm".to_owned(),
+        });
     }
     Ok(packages)
 }
@@ -229,12 +226,14 @@ fn sqlite_error(error: rusqlite::Error) -> Error {
     Error::plugin(format!("rpmdb.sqlite: {error}"))
 }
 
-pub fn collect(volume: &View) -> Result<Vec<Artifact>> {
-    let mut artifacts = Vec::new();
+pub fn collect(volume: &View) -> Result<Vec<Found<Software>>> {
+    let mut found = Vec::new();
     let status = crate::evidence::text(volume, "var/lib/dpkg/status", 64 * 1024 * 1024)?;
-    for mut attributes in parse_dpkg_status(status.as_deref()) {
-        attributes.insert("source.path", "var/lib/dpkg/status");
-        artifacts.push(software_artifact(attributes));
+    for package in parse_dpkg_status(status.as_deref()) {
+        found.push(Found::new(
+            package,
+            vec![Origin::file("var/lib/dpkg/status")],
+        ));
     }
     if let Some(node) = volume.stat(RPM_DATABASE)? {
         if node.is_file() {
@@ -242,10 +241,11 @@ pub fn collect(volume: &View) -> Result<Vec<Artifact>> {
                 crate::evidence::read(volume, RPM_DATABASE, BINARY_DB_CAP)?.unwrap_or_default();
             // A broken RPM database must not hide the dpkg packages.
             match parse_rpm_sqlite(&data) {
-                Ok(packages) => artifacts.extend(packages.into_iter().map(|mut attributes| {
-                    attributes.insert("source.path", RPM_DATABASE);
-                    software_artifact(attributes)
-                })),
+                Ok(packages) => found.extend(
+                    packages
+                        .into_iter()
+                        .map(|package| Found::new(package, vec![Origin::file(RPM_DATABASE)])),
+                ),
                 Err(error) => volume.context().log(
                     LogLevel::Warn,
                     &format!("rpmdb.sqlite parse failed: {error}"),
@@ -253,22 +253,7 @@ pub fn collect(volume: &View) -> Result<Vec<Artifact>> {
             }
         }
     }
-    Ok(artifacts)
-}
-
-fn software_artifact(mut attributes: Attributes) -> Artifact {
-    let name = attributes
-        .get("linux.software")
-        .cloned()
-        .unwrap_or(Value::Nil);
-    let title = format!("软件 {}", name.as_str().unwrap_or("None"));
-    retain_truthy(&mut attributes);
-    Artifact {
-        artifact_type: "linux.software".to_owned(),
-        title,
-        value: Some(name),
-        attributes,
-    }
+    Ok(found)
 }
 
 #[cfg(test)]
@@ -283,18 +268,12 @@ mod tests {
              Package: removed-pkg\nStatus: deinstall ok config-files\nVersion: 1.0\n\
              Architecture: all\n",
         ));
-        let field = |index: usize, key: &str| {
-            packages[index]
-                .get(key)
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        };
         assert_eq!(packages.len(), 2);
-        assert_eq!(field(0, "linux.software").as_deref(), Some("kali-linux"));
-        assert_eq!(field(0, "linux.status").as_deref(), Some("已安装"));
-        assert_eq!(field(0, "linux.version").as_deref(), Some("2026.2"));
+        assert_eq!(packages[0].name.as_deref(), Some("kali-linux"));
+        assert_eq!(packages[0].status.as_deref(), Some("已安装"));
+        assert_eq!(packages[0].version.as_deref(), Some("2026.2"));
         assert_eq!(
-            field(1, "linux.status").as_deref(),
+            packages[1].status.as_deref(),
             Some("deinstall ok config-files")
         );
     }
@@ -375,7 +354,7 @@ mod tests {
         database[19] = 2;
         let packages = parse_rpm_sqlite(&database).expect("parse");
         assert_eq!(packages.len(), 1);
-        assert_eq!(packages[0].get("linux.size"), Some(&Value::from("2345678")));
-        assert_eq!(packages[0].get("linux.source"), Some(&Value::from("rpm")));
+        assert_eq!(packages[0].size, Some(2_345_678));
+        assert_eq!(packages[0].manager, "rpm");
     }
 }

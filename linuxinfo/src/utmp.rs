@@ -1,17 +1,20 @@
 //! utmp / wtmp / btmp: 384-byte little-endian records.
 
-use lovelycarve_plugin::{Attributes, Result, Value, View};
+use lovelycarve_plugin::{Result, View};
 
 use crate::{
-    item::Artifact,
-    text::{retain_truthy, rfc3339},
+    records::{present, timestamp, Boot, Found, Login, LoginFailure, Origin, Shutdown},
+    text::rfc3339,
     BINARY_DB_CAP,
 };
 
-const RECORD_SIZE: usize = 384;
+pub const RECORD_SIZE: usize = 384;
 const BOOT_TIME: i32 = 2;
 const USER_PROCESS: i32 = 7;
+const DEAD_PROCESS: i32 = 8;
 const SHUTDOWN_TIME: i32 = 11;
+pub const WTMP: &str = "var/log/wtmp";
+pub const BTMP: &str = "var/log/btmp";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct UtmpRecord {
@@ -21,12 +24,6 @@ pub struct UtmpRecord {
     pub user: String,
     pub host: String,
     pub timestamp: i32,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum LoginOutcome {
-    Success,
-    Failure,
 }
 
 pub fn parse(data: &[u8]) -> Vec<UtmpRecord> {
@@ -77,93 +74,110 @@ pub fn read(volume: &View, path: &str) -> Result<Vec<UtmpRecord>> {
     Ok(parse(&data))
 }
 
-/// Login records; the login (and logout) times are their timeline events.
-pub fn login_artifacts(records: &[UtmpRecord], outcome: LoginOutcome) -> Vec<Artifact> {
-    let (artifact_type, title) = match outcome {
-        LoginOutcome::Success => ("linux.login", "登录信息"),
-        LoginOutcome::Failure => ("linux.loginfail", "登录失败"),
-    };
-    let mut artifacts = Vec::new();
+fn origin(path: &str, index: usize) -> Vec<Origin> {
+    vec![Origin::range(
+        path,
+        (index * RECORD_SIZE) as u64,
+        RECORD_SIZE as u64,
+    )]
+}
+
+fn time(seconds: i32) -> Option<lovelycarve_plugin::Timestamp> {
+    timestamp(rfc3339(i64::from(seconds)).as_deref())
+}
+
+/// Logins of a wtmp; the login (and logout) times are their timeline
+/// events.
+pub fn logins(records: &[UtmpRecord]) -> Vec<Found<Login>> {
+    let mut found = Vec::new();
     for (index, record) in records.iter().enumerate() {
         if record.kind != USER_PROCESS || record.user.is_empty() {
             continue;
         }
-        let when = rfc3339(i64::from(record.timestamp));
-        let mut attributes = Attributes::new();
-        attributes.insert("linux.user", record.user.as_str());
-        attributes.insert("linux.terminal", record.line.as_str());
-        attributes.insert("linux.remote_host", record.host.as_str());
-        attributes.insert_optional("linux.time", when.as_deref());
-        attributes.insert(
-            "linux.source",
-            match outcome {
-                LoginOutcome::Success => "var/log/wtmp",
-                LoginOutcome::Failure => "var/log/btmp",
+        // A reused terminal/PID or a reboot ends the search. Do not pair
+        // this login with a later session's logout.
+        let end = records[index + 1..]
+            .iter()
+            .find(|later| {
+                later.kind == BOOT_TIME
+                    || ((later.kind == USER_PROCESS || later.kind == DEAD_PROCESS)
+                        && later.pid == record.pid
+                        && later.line == record.line)
+            })
+            .filter(|later| later.kind == DEAD_PROCESS && later.timestamp >= record.timestamp);
+        let seconds = end.map(|end| i64::from(end.timestamp) - i64::from(record.timestamp));
+        found.push(Found::new(
+            Login {
+                user: record.user.clone(),
+                terminal: present(record.line.as_str()),
+                remote_host: present(record.host.as_str()),
+                time: time(record.timestamp),
+                logout_time: end.and_then(|end| time(end.timestamp)),
+                duration: seconds
+                    .filter(|seconds| *seconds != 0)
+                    .map(|seconds| seconds as f64),
+                record: index as u64,
             },
-        );
-        if outcome == LoginOutcome::Success {
-            // A reused terminal/PID or a reboot ends the search. Do not pair
-            // this login with a later session's logout.
-            if let Some(end) = records[index + 1..]
-                .iter()
-                .find(|later| {
-                    later.kind == BOOT_TIME
-                        || ((later.kind == 7 || later.kind == 8)
-                            && later.pid == record.pid
-                            && later.line == record.line)
-                })
-                .filter(|later| later.kind == 8 && later.timestamp >= record.timestamp)
-            {
-                attributes.insert_optional("linux.logout_time", rfc3339(i64::from(end.timestamp)));
-                attributes.insert(
-                    "linux.duration_seconds",
-                    i64::from(end.timestamp) - i64::from(record.timestamp),
-                );
-            }
-        }
-        retain_truthy(&mut attributes);
-        // Record 0 at offset 0 is an address, not an empty value.
-        attributes.insert("linux.record", index as u64);
-        attributes.insert("linux.offset", (index * RECORD_SIZE) as u64);
-        artifacts.push(Artifact {
-            artifact_type: artifact_type.to_owned(),
-            title: title.to_owned(),
-            value: Some(Value::from(record.user.as_str())),
-            attributes,
-        });
+            origin(WTMP, index),
+        ));
     }
-    artifacts
+    found
 }
 
-/// Boot and shutdown records; their times are their timeline events.
-pub fn boot_artifacts(records: &[UtmpRecord]) -> Vec<Artifact> {
-    let mut artifacts = Vec::new();
+/// Failed logins of a btmp.
+pub fn login_failures(records: &[UtmpRecord]) -> Vec<Found<LoginFailure>> {
+    let mut found = Vec::new();
     for (index, record) in records.iter().enumerate() {
-        let (event, event_type) = match record.kind {
-            BOOT_TIME => ("开机", "linux.boot"),
-            SHUTDOWN_TIME => ("关机", "linux.shutdown"),
-            _ => continue,
-        };
-        let when = rfc3339(i64::from(record.timestamp));
-        let mut attributes = Attributes::new();
-        attributes.insert("linux.event", event);
-        attributes.insert_optional("linux.time", when.as_deref());
-        attributes.insert("linux.source", "var/log/wtmp");
-        attributes.insert("linux.record", index as u64);
-        attributes.insert("linux.offset", (index * RECORD_SIZE) as u64);
-        artifacts.push(Artifact {
-            artifact_type: event_type.to_owned(),
-            title: "开关机时间".to_owned(),
-            value: Some(Value::from(event)),
-            attributes,
-        });
+        if record.kind != USER_PROCESS || record.user.is_empty() {
+            continue;
+        }
+        found.push(Found::new(
+            LoginFailure {
+                user: record.user.clone(),
+                terminal: present(record.line.as_str()),
+                remote_host: present(record.host.as_str()),
+                time: time(record.timestamp),
+                record: index as u64,
+            },
+            origin(BTMP, index),
+        ));
     }
-    artifacts
+    found
+}
+
+/// Boot and shutdown records of a wtmp; their times are their timeline
+/// events.
+pub fn boots(records: &[UtmpRecord]) -> (Vec<Found<Boot>>, Vec<Found<Shutdown>>) {
+    let mut boots = Vec::new();
+    let mut shutdowns = Vec::new();
+    for (index, record) in records.iter().enumerate() {
+        match record.kind {
+            BOOT_TIME => boots.push(Found::new(
+                Boot {
+                    event: "开机".to_owned(),
+                    time: time(record.timestamp),
+                    record: index as u64,
+                },
+                origin(WTMP, index),
+            )),
+            SHUTDOWN_TIME => shutdowns.push(Found::new(
+                Shutdown {
+                    event: "关机".to_owned(),
+                    time: time(record.timestamp),
+                    record: index as u64,
+                },
+                origin(WTMP, index),
+            )),
+            _ => {}
+        }
+    }
+    (boots, shutdowns)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn does_not_silently_drop_records_above_old_soft_cap() {
         let records = vec![
@@ -177,17 +191,10 @@ mod tests {
             };
             4500
         ];
-        let artifacts = login_artifacts(&records, LoginOutcome::Failure);
-        assert_eq!(artifacts.len(), 4500);
-        assert_eq!(
-            artifacts
-                .last()
-                .unwrap()
-                .attributes
-                .get("linux.record")
-                .and_then(Value::as_u64),
-            Some(4499)
-        );
+        let failures = login_failures(&records);
+        assert_eq!(failures.len(), 4500);
+        assert_eq!(failures.last().map(|found| found.record.record), Some(4499));
+        assert_eq!(failures[1].origins, vec![Origin::range(BTMP, 384, 384)]);
     }
 
     fn record(kind: i32, user: &[u8], line: &[u8], host: &[u8], seconds: i32) -> Vec<u8> {
@@ -218,24 +225,20 @@ mod tests {
             records.iter().map(|record| record.kind).collect::<Vec<_>>(),
             vec![7, 8, 2, 11, 1]
         );
-        let logins = login_artifacts(&records, LoginOutcome::Success);
-        assert_eq!(logins.len(), 1);
+        let found = logins(&records);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].record.remote_host.as_deref(), Some("10.0.0.5"));
         assert_eq!(
-            logins[0].attributes.get("linux.remote_host"),
-            Some(&Value::from("10.0.0.5"))
+            found[0]
+                .record
+                .logout_time
+                .as_ref()
+                .map(|time| time.as_str()),
+            Some("2023-11-14T22:23:20+00:00")
         );
-        assert_eq!(
-            logins[0].attributes.get("linux.logout_time"),
-            Some(&Value::from("2023-11-14T22:23:20+00:00"))
-        );
-        let boots = boot_artifacts(&records);
-        assert_eq!(
-            boots
-                .iter()
-                .map(|artifact| artifact.value.clone())
-                .collect::<Vec<_>>(),
-            vec![Some(Value::from("开机")), Some(Value::from("关机"))]
-        );
-        assert_eq!(boots[1].artifact_type, "linux.shutdown");
+        assert_eq!(found[0].record.duration, Some(600.0));
+        let (boots, shutdowns) = boots(&records);
+        assert_eq!((boots.len(), shutdowns.len()), (1, 1));
+        assert_eq!(shutdowns[0].record.record, 3);
     }
 }

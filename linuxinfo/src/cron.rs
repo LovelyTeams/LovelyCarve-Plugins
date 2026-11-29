@@ -1,10 +1,10 @@
 //! 定时任务: /etc/crontab and the per-user crontabs under var/spool/cron.
 
-use lovelycarve_plugin::{text::split_lines, Attributes, Result, Value, View};
+use lovelycarve_plugin::{text::split_lines, Result, View};
 
 use crate::{
-    item::Artifact,
     list_or_empty,
+    records::{present, Cron, Found, Origin},
     text::{clean_text, is_upper, split_whitespace, split_whitespace_max, strip},
 };
 
@@ -31,7 +31,7 @@ pub fn parse_crontab(
     user: &str,
     source: &str,
     user_column: UserColumn,
-) -> Vec<Artifact> {
+) -> Vec<Found<Cron>> {
     let mut entries = Vec::new();
     for line in text.map(split_lines).unwrap_or_default() {
         let stripped = strip(line);
@@ -76,22 +76,19 @@ pub fn parse_crontab(
         if command.is_empty() {
             continue;
         }
-        let mut attributes = Attributes::new();
-        attributes.insert("linux.user", entry_user);
-        attributes.insert("linux.schedule", schedule);
-        attributes.insert_optional("linux.command", clean_text(command, 400));
-        attributes.insert("linux.source", source);
-        entries.push(Artifact {
-            artifact_type: "linux.cron".to_owned(),
-            title: "定时任务".to_owned(),
-            value: Some(Value::from(command)),
-            attributes,
-        });
+        entries.push(Found::new(
+            Cron {
+                user: present(entry_user),
+                schedule,
+                command: clean_text(command, 400).unwrap_or_else(|| command.to_owned()),
+            },
+            vec![Origin::file(source)],
+        ));
     }
     entries
 }
 
-pub fn collect(volume: &View) -> Result<Vec<Artifact>> {
+pub fn collect(volume: &View) -> Result<Vec<Found<Cron>>> {
     let mut artifacts = parse_crontab(
         crate::evidence::text(volume, "etc/crontab", 1024 * 1024)?.as_deref(),
         "system",
@@ -119,13 +116,12 @@ pub fn collect(volume: &View) -> Result<Vec<Artifact>> {
 mod tests {
     use super::*;
 
-    fn attribute(artifact: &Artifact, key: &str) -> String {
-        artifact
-            .attributes
-            .get(key)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned()
+    fn attribute(found: &Found<Cron>, key: &str) -> String {
+        match key {
+            "linux.schedule" => found.record.schedule.clone(),
+            "linux.user" => found.record.user.clone().unwrap_or_default(),
+            _ => found.record.command.clone(),
+        }
     }
 
     #[test]

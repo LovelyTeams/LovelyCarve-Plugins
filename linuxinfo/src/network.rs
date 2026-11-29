@@ -1,15 +1,13 @@
-//! 网络信息: NetworkManager keyfiles, OpenWrt UCI and RedHat ifcfg-*.
+//! 网络信息: NetworkManager keyfiles, OpenWrt UCI, RedHat ifcfg-* and hosts.
 
 use std::collections::HashMap;
 
-use lovelycarve_plugin::{text::split_lines, Attributes, Result, View};
+use lovelycarve_plugin::{text::split_lines, Result, View};
 
 use crate::{
-    item::Artifact,
     list_or_empty,
-    text::{
-        cidr_to_mask, is_digits, or_else, retain_truthy, split_whitespace_max, strip, strip_quotes,
-    },
+    records::{present, present_optional, Found, Host, Network, Origin},
+    text::{cidr_to_mask, is_digits, or_else, split_whitespace_max, strip, strip_quotes},
 };
 
 type Section = HashMap<String, String>;
@@ -92,8 +90,8 @@ pub fn parse_shell_assignments(text: &str) -> Section {
     values
 }
 
-pub fn collect(volume: &View) -> Result<Vec<Artifact>> {
-    let mut artifacts = Vec::new();
+pub fn collect(volume: &View) -> Result<Vec<Found<Network>>> {
+    let mut found = Vec::new();
 
     for node in list_or_empty(volume, "etc/NetworkManager/system-connections")? {
         if !node.is_file() {
@@ -106,33 +104,30 @@ pub fn collect(volume: &View) -> Result<Vec<Artifact>> {
         let connection = sections.get("connection").unwrap_or(&empty);
         let ethernet = sections.get("ethernet").unwrap_or(&empty);
         let ipv4 = sections.get("ipv4").unwrap_or(&empty);
-        let mut attributes = Attributes::new();
-        attributes.insert("linux.source", "NetworkManager");
-        attributes.insert("source.path", path.as_str());
-        attributes.insert_optional(
-            "linux.iface",
-            or_else(field(connection, "interface-name"), field(connection, "id")),
-        );
-        attributes.insert_optional("linux.connection", field(connection, "id"));
-        attributes.insert_optional("linux.type", field(connection, "type"));
-        attributes.insert_optional("linux.mac", field(ethernet, "mac-address"));
-        attributes.insert_optional("linux.method", field(ipv4, "method"));
-        attributes.insert_optional("linux.autoconnect", field(connection, "autoconnect"));
+        let mut network = Network {
+            origin: Some("NetworkManager".to_owned()),
+            iface: present_optional(or_else(
+                field(connection, "interface-name"),
+                field(connection, "id"),
+            )),
+            connection: present_optional(field(connection, "id")),
+            kind: present_optional(field(connection, "type")),
+            mac: present_optional(field(ethernet, "mac-address")),
+            method: present_optional(field(ipv4, "method")),
+            autoconnect: present_optional(field(connection, "autoconnect")),
+            gateway: present_optional(field(ipv4, "gateway")),
+            dns: present_optional(field(ipv4, "dns")),
+            ..Network::default()
+        };
         if let Some((address, prefix)) =
             field(ipv4, "address1").and_then(|address| address.split_once('/'))
         {
-            attributes.insert("linux.ipv4", address);
+            network.ipv4 = present(address);
             if is_digits(prefix) {
-                attributes.insert("linux.mask", cidr_to_mask(prefix));
+                network.mask = present(cidr_to_mask(prefix));
             }
         }
-        if let Some(gateway) = field(ipv4, "gateway").filter(|gateway| !gateway.is_empty()) {
-            attributes.insert("linux.gateway", gateway);
-        }
-        if let Some(dns) = field(ipv4, "dns").filter(|dns| !dns.is_empty()) {
-            attributes.insert("linux.dns", dns);
-        }
-        artifacts.push(network_artifact("网络连接(NetworkManager)", attributes));
+        found.push(Found::new(network, vec![Origin::file(path)]));
     }
 
     let uci = crate::evidence::text(volume, "etc/config/network", 1024 * 1024)?;
@@ -143,20 +138,23 @@ pub fn collect(volume: &View) -> Result<Vec<Artifact>> {
         ) {
             continue;
         }
-        let mut attributes = Attributes::new();
-        attributes.insert("linux.source", "OpenWrt");
-        attributes.insert("source.path", "etc/config/network");
-        attributes.insert_optional(
-            "linux.iface",
-            or_else(field(&block, "uci.name"), field(&block, "uci.device")),
-        );
-        attributes.insert_optional("linux.proto", field(&block, "uci.proto"));
-        attributes.insert_optional("linux.ipv4", field(&block, "uci.ipaddr"));
-        attributes.insert_optional("linux.mask", field(&block, "uci.netmask"));
-        attributes.insert_optional("linux.gateway", field(&block, "uci.gateway"));
-        attributes.insert_optional("linux.dns", field(&block, "uci.dns"));
-        attributes.insert_optional("linux.mac", field(&block, "uci.macaddr"));
-        artifacts.push(network_artifact("网络配置(OpenWrt)", attributes));
+        found.push(Found::new(
+            Network {
+                origin: Some("OpenWrt".to_owned()),
+                iface: present_optional(or_else(
+                    field(&block, "uci.name"),
+                    field(&block, "uci.device"),
+                )),
+                proto: present_optional(field(&block, "uci.proto")),
+                ipv4: present_optional(field(&block, "uci.ipaddr")),
+                mask: present_optional(field(&block, "uci.netmask")),
+                gateway: present_optional(field(&block, "uci.gateway")),
+                dns: present_optional(field(&block, "uci.dns")),
+                mac: present_optional(field(&block, "uci.macaddr")),
+                ..Network::default()
+            },
+            vec![Origin::file("etc/config/network")],
+        ));
     }
 
     for node in list_or_empty(volume, "etc/sysconfig/network-scripts")? {
@@ -170,43 +168,32 @@ pub fn collect(volume: &View) -> Result<Vec<Artifact>> {
         let values = parse_shell_assignments(
             &crate::evidence::text(volume, &path, 64 * 1024)?.unwrap_or_default(),
         );
-        let mut attributes = Attributes::new();
-        attributes.insert("linux.source", "RedHat");
-        attributes.insert("source.path", path.as_str());
-        attributes.insert_optional(
-            "linux.iface",
-            or_else(field(&values, "DEVICE"), Some(device)),
-        );
-        attributes.insert_optional("linux.mac", field(&values, "HWADDR"));
-        attributes.insert_optional("linux.bootproto", field(&values, "BOOTPROTO"));
-        attributes.insert_optional("linux.onboot", field(&values, "ONBOOT"));
-        attributes.insert_optional("linux.ipv4", field(&values, "IPADDR"));
-        attributes.insert_optional("linux.mask", field(&values, "NETMASK"));
-        attributes.insert_optional("linux.gateway", field(&values, "GATEWAY"));
-        attributes.insert_optional("linux.dns", field(&values, "DNS1"));
-        artifacts.push(network_artifact("网络接口(RedHat)", attributes));
+        found.push(Found::new(
+            Network {
+                origin: Some("RedHat".to_owned()),
+                iface: present_optional(or_else(field(&values, "DEVICE"), Some(device))),
+                mac: present_optional(field(&values, "HWADDR")),
+                bootproto: present_optional(field(&values, "BOOTPROTO")),
+                onboot: present_optional(field(&values, "ONBOOT")),
+                ipv4: present_optional(field(&values, "IPADDR")),
+                mask: present_optional(field(&values, "NETMASK")),
+                gateway: present_optional(field(&values, "GATEWAY")),
+                dns: present_optional(field(&values, "DNS1")),
+                ..Network::default()
+            },
+            vec![Origin::file(path)],
+        ));
     }
-    Ok(artifacts)
+    Ok(found)
 }
 
 fn field<'a>(section: &'a Section, key: &str) -> Option<&'a str> {
     section.get(key).map(String::as_str)
 }
 
-fn network_artifact(title: &str, mut attributes: Attributes) -> Artifact {
-    let value = attributes.get("linux.iface").cloned();
-    retain_truthy(&mut attributes);
-    Artifact {
-        artifact_type: "linux.network".to_owned(),
-        title: title.to_owned(),
-        value,
-        attributes,
-    }
-}
-
 /// Keep every hosts mapping, including IPv6 and aliases, with its source line.
-pub fn hosts(volume: &View) -> Result<Vec<Artifact>> {
-    let mut records = Vec::new();
+pub fn hosts(volume: &View) -> Result<Vec<Found<Host>>> {
+    let mut found = Vec::new();
     for (index, line) in crate::evidence::text(volume, "etc/hosts", 1024 * 1024)?
         .unwrap_or_default()
         .lines()
@@ -224,23 +211,18 @@ pub fn hosts(volume: &View) -> Result<Vec<Artifact>> {
         if fields[0].parse::<std::net::IpAddr>().is_err() {
             continue;
         }
-        let mut attributes: Attributes = [
-            ("linux.hostname", fields[1]),
-            ("linux.address", fields[0]),
-            ("linux.aliases", &fields[2..].join(" ")),
-            ("linux.source", "etc/hosts"),
-        ]
-        .into_iter()
-        .collect();
-        attributes.insert("linux.line", index as u64 + 1);
-        records.push(Artifact {
-            artifact_type: "linux.host".into(),
-            title: fields[1].into(),
-            value: Some(fields[0].into()),
-            attributes,
-        });
+        let line = index as u64 + 1;
+        found.push(Found::new(
+            Host {
+                hostname: fields[1].to_owned(),
+                address: fields[0].to_owned(),
+                aliases: present(fields[2..].join(" ")),
+                line,
+            },
+            vec![Origin::line("etc/hosts", line)],
+        ));
     }
-    Ok(records)
+    Ok(found)
 }
 
 #[cfg(test)]

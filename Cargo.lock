@@ -178,7 +178,7 @@ dependencies = [
 
 [[package]]
 name = "lc-plugin-host"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "lovelycarve-plugin",
  "serde_json",
@@ -219,7 +219,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "linuxinfo-plugin"
-version = "2.1.0"
+version = "3.0.0"
 dependencies = [
  "chrono",
  "flate2",
@@ -232,7 +232,7 @@ dependencies = [
 
 [[package]]
 name = "lovelycarve-plugin"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "libloading",
  "lovelycarve-plugin-derive",
@@ -247,7 +247,7 @@ dependencies = [
 
 [[package]]
 name = "lovelycarve-plugin-derive"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "proc-macro2",
  "quote",

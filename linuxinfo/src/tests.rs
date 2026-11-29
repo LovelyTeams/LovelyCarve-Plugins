@@ -1,4 +1,4 @@
-//! The analyzer end to end through the SDK harness, on a synthetic root
+//! The analyzers end to end through the SDK harness, on a synthetic root
 //! file system whose /home is a separate volume.
 
 use std::{collections::BTreeMap, fs, path::Path};
@@ -7,6 +7,24 @@ use lovelycarve_plugin::{
     testing::{Fixture, Harness, TestRun},
     Value,
 };
+
+/// Every analyzer, in the order the plugin declares them.
+const ANALYZERS: [&str; 14] = [
+    "system_info",
+    "timezone",
+    "users",
+    "groups",
+    "history",
+    "logins",
+    "login_failures",
+    "boot_times",
+    "network",
+    "usb",
+    "services",
+    "software",
+    "cron",
+    "recent",
+];
 
 fn write(path: &Path, content: &[u8]) {
     fs::create_dir_all(path.parent().expect("parent")).expect("directories");
@@ -28,6 +46,12 @@ fn utmp(kind: i32, pid: i32, user: &[u8], line: &[u8], host: &[u8], seconds: i32
 struct Fixtures {
     root: tempfile::TempDir,
     home: tempfile::TempDir,
+}
+
+impl Fixtures {
+    fn system(&self) -> Fixture {
+        Fixture::system("linux", self.root.path()).mount("home", self.home.path())
+    }
 }
 
 fn fixtures() -> Fixtures {
@@ -69,7 +93,8 @@ fn fixtures() -> Fixtures {
     );
     write(
         &at("usr/lib/systemd/system/ssh.service"),
-        b"[Unit]\nDescription=OpenBSD Secure Shell server\n[Service]\nExecStart=/usr/sbin/sshd -D\n",
+        b"[Unit]\nDescription=OpenBSD Secure Shell server\nAfter=network.target auditd.service\n\
+          [Service]\nExecStart=/usr/sbin/sshd -D\n",
     );
     write(
         &at("etc/systemd/system/multi-user.target.wants/ssh.service"),
@@ -83,31 +108,29 @@ fn fixtures() -> Fixtures {
     Fixtures { root, home }
 }
 
-fn run(fixtures: &Fixtures, items: &[&str]) -> TestRun {
-    let options = if items.is_empty() {
-        BTreeMap::new()
-    } else {
-        BTreeMap::from([(
-            "items".to_owned(),
-            Value::Array(items.iter().map(|item| Value::from(*item)).collect()),
-        )])
-    };
+fn run(fixtures: &Fixtures, analyzer: &str) -> TestRun {
     Harness::new(super::plugin)
-        .run_with(
-            "linuxbaseinfo",
-            Fixture::system("linux", fixtures.root.path()).mount("home", fixtures.home.path()),
-            options,
-            BTreeMap::new(),
-        )
-        .expect("analysis")
+        .run(analyzer, fixtures.system())
+        .unwrap_or_else(|error| panic!("{analyzer}: {error}"))
 }
 
 #[test]
-fn every_sub_item_emits_typed_records_with_sources() {
+fn every_analyzer_emits_typed_records_with_sources() {
     let fixtures = fixtures();
-    let run = run(&fixtures, &[]);
+    let harness = Harness::new(super::plugin);
+    let mut counts = BTreeMap::new();
+    for analyzer in ANALYZERS {
+        let run = harness
+            .run(analyzer, fixtures.system())
+            .unwrap_or_else(|error| panic!("{analyzer}: {error}"));
+        assert!(run.warnings.is_empty(), "{analyzer}: {:?}", run.warnings);
+        assert_eq!(run.progress.last(), Some(&1), "{analyzer} reports its end");
+        for (record_type, count) in run.counts() {
+            *counts.entry(record_type).or_insert(0) += count;
+        }
+    }
     assert_eq!(
-        run.counts(),
+        counts,
         BTreeMap::from(
             [
                 ("linux.autostart", 1),
@@ -127,9 +150,9 @@ fn every_sub_item_emits_typed_records_with_sources() {
             .map(|(record_type, count)| (record_type.to_owned(), count))
         )
     );
-    assert!(run.warnings.is_empty(), "{:?}", run.warnings);
 
-    let root = run
+    let users = run(&fixtures, "users");
+    let root = users
         .of_type("linux.user")
         .into_iter()
         .find(|user| user.text("username") == Some("root"))
@@ -148,8 +171,12 @@ fn every_sub_item_emits_typed_records_with_sources() {
             .collect::<Vec<_>>(),
         vec!["etc/passwd", "etc/shadow"]
     );
+    let facts = users.of_type("profile.fact");
+    assert_eq!(facts.len(), 1);
+    assert!(facts[0].get("value").is_some_and(Value::is_map));
 
-    let sudo = run
+    let history = run(&fixtures, "history");
+    let sudo = history
         .of_type("linux.shellhistory")
         .into_iter()
         .find(|record| record.text("command") == Some("sudo -i"))
@@ -159,7 +186,8 @@ fn every_sub_item_emits_typed_records_with_sources() {
     assert_eq!(sudo.sources[0].note.as_deref(), Some("第 1 行"));
     assert_eq!(sudo.text("time"), Some("2023-11-14T22:16:40+00:00"));
 
-    let login = &run.of_type("linux.login")[0];
+    let logins = run(&fixtures, "logins");
+    let login = &logins.of_type("linux.login")[0];
     assert_eq!(login.title, "kali @ pts/0");
     assert_eq!(login.text("remote_host"), Some("10.0.0.5"));
     assert_eq!(login.text("logout_time"), Some("2023-11-14T22:23:20+00:00"));
@@ -169,17 +197,26 @@ fn every_sub_item_emits_typed_records_with_sources() {
         (Some(0), Some(384))
     );
 
-    let service = &run.of_type("linux.service")[0];
+    let services = run(&fixtures, "services");
+    let service = &services.of_type("linux.service")[0];
     assert_eq!(service.title, "ssh.service");
     assert_eq!(service.text("enabled"), Some("是"));
+    assert_eq!(service.text("after"), Some("network.target auditd.service"));
     assert_eq!(
         service.text("unit"),
         Some("usr/lib/systemd/system/ssh.service")
     );
+    let autostart = &services.of_type("linux.autostart")[0];
+    assert_eq!(
+        autostart.text("target"),
+        Some("systemd/multi-user.target.wants")
+    );
+    assert_eq!(autostart.sources.len(), 2);
 
-    let facts: BTreeMap<_, _> = run
-        .of_type("profile.fact")
+    let facts: BTreeMap<_, _> = ["system_info", "timezone"]
         .into_iter()
+        .flat_map(|analyzer| run(&fixtures, analyzer).records)
+        .filter(|record| record.record_type == "profile.fact")
         .map(|fact| {
             (
                 fact.text("key").unwrap_or_default().to_owned(),
@@ -189,39 +226,61 @@ fn every_sub_item_emits_typed_records_with_sources() {
         .collect();
     assert_eq!(facts["timezone"], Some(Value::from("Asia/Shanghai")));
     assert_eq!(facts["hostname"], Some(Value::from("kali-box")));
-    assert!(facts["users"].as_ref().is_some_and(Value::is_map));
 }
 
-/// Every record of a full run, values and sources included: a change to
-/// what the analyzer reports shows up as a reviewed snapshot diff.
+/// Every record of every analyzer, values and sources included: a change
+/// to what the plugin reports shows up as a reviewed snapshot diff.
 #[test]
-fn a_full_run_matches_its_snapshot() {
+fn every_analyzer_matches_its_snapshot() {
     let fixtures = fixtures();
-    insta::assert_snapshot!(run(&fixtures, &[]).snapshot());
+    let harness = Harness::new(super::plugin);
+    let mut text = String::new();
+    for analyzer in ANALYZERS {
+        let run = harness
+            .run(analyzer, fixtures.system())
+            .unwrap_or_else(|error| panic!("{analyzer}: {error}"));
+        text.push_str(&format!("== {analyzer}\n{}", run.snapshot()));
+    }
+    insta::assert_snapshot!(text);
 }
 
 #[test]
-fn selected_sub_items_limit_the_run() {
-    let fixtures = fixtures();
-    let run = run(&fixtures, &["users"]);
+fn analyzers_declare_their_target_and_what_they_emit() {
+    let harness = Harness::new(super::plugin);
+    let descriptor = harness.descriptor();
     assert_eq!(
-        run.counts(),
-        BTreeMap::from([("linux.user".to_owned(), 2), ("profile.fact".to_owned(), 1),])
+        descriptor
+            .analyzers
+            .iter()
+            .map(|analyzer| analyzer.id.as_str())
+            .collect::<Vec<_>>(),
+        ANALYZERS
     );
+    for analyzer in &descriptor.analyzers {
+        assert_eq!(analyzer.target, "os.linux", "{}", analyzer.id);
+        assert_eq!(analyzer.category, "baseinfo", "{}", analyzer.id);
+        assert!(analyzer.result_types().next().is_some(), "{}", analyzer.id);
+    }
+    let services = descriptor.analyzer("services").expect("services");
+    assert_eq!(services.emits, ["linux.service", "linux.autostart"]);
+    let users = descriptor.analyzer("users").expect("users");
+    assert_eq!(users.provides, ["users"]);
+    assert_eq!(users.emits, ["linux.user", "profile.fact"]);
+    assert_eq!(descriptor.memory.as_deref(), Some("1GiB"));
 }
 
 #[test]
-fn a_failing_sub_item_becomes_a_warning() {
+fn a_failing_analyzer_fails_alone() {
     let fixtures = fixtures();
-    // A wtmp with a torn record: logins fail, everything else still runs.
+    // A wtmp with a torn record: logins fail, users still run.
     write(&fixtures.root.path().join("var/log/wtmp"), &[0_u8; 100]);
-    let run = run(&fixtures, &["users", "logins"]);
-    assert_eq!(run.count("linux.user"), 2);
-    assert_eq!(run.count("linux.login"), 0);
-    assert_eq!(run.warnings.len(), 1);
-    assert!(
-        run.warnings[0].1.starts_with("登录信息："),
-        "{:?}",
-        run.warnings
+    let harness = Harness::new(super::plugin);
+    assert!(harness.run("logins", fixtures.system()).is_err());
+    assert_eq!(
+        harness
+            .run("users", fixtures.system())
+            .expect("users")
+            .count("linux.user"),
+        2
     );
 }

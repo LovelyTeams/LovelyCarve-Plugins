@@ -5,10 +5,12 @@
 //! [`PluginApiV1`] table. `include/lovelycarve_plugin.h` declares the same
 //! layout for C and C++ plugins.
 //!
-//! Every payload is MessagePack. A call names an LPP v1 method and carries
-//! that method's `params`; a [`STATUS_OK`] reply carries the method's
-//! `result`, a [`STATUS_ERROR`] reply an `{code, message}` map. The method
-//! set, DTOs and limits are the ones in `docs/PLUGIN_PROTOCOL.md`.
+//! Every payload is MessagePack. A call names a method and carries that
+//! method's `params`; a [`STATUS_OK`] reply carries the method's `result`,
+//! a [`STATUS_ERROR`] reply an `{code, message}` map. `describe` returns
+//! the `plugin.hello` params: the protocol version and the package
+//! descriptor ([`crate::descriptor`]). The method set, payloads and limits
+//! are the ones in `docs/PLUGIN_PROTOCOL.md`.
 //!
 //! Ownership: a [`Buffer`] is filled by the callee and released by the
 //! caller through the callee's `free_buffer`, so each side frees memory with
@@ -123,7 +125,7 @@ impl Buffer {
     }
 }
 
-/// Plugin → host LPP call (`source.read`, `evidence.stat`, `host.progress`, …).
+/// Plugin → host call (`run.emit`, `file.read`, `view.list`, …).
 pub type HostCallFn = unsafe extern "C" fn(
     context: *mut c_void,
     method: Bytes,
@@ -148,10 +150,10 @@ pub struct HostApiV1 {
     pub log: HostLogFn,
 }
 
-/// Fills `out` with the MessagePack `plugin.hello` params: protocol range,
-/// `{id, name, version}` identity and advertised capabilities.
+/// Fills `out` with the MessagePack `plugin.hello` params:
+/// `{protocol, descriptor}`.
 pub type PluginDescribeFn = unsafe extern "C" fn(instance: *mut c_void, out: *mut Buffer) -> i32;
-/// Host → plugin LPP call (`fs.*`, `analyzer.*`, `plugin.shutdown`). Blocks
+/// Host → plugin call (`run.start`, `fs.*`, `plugin.shutdown`). Blocks
 /// until the method finishes; `call_id` is unique among in-flight calls.
 pub type PluginCallFn = unsafe extern "C" fn(
     instance: *mut c_void,

@@ -1,11 +1,11 @@
-//! 用户列表: passwd + shadow password policy, groups and bash histories.
+//! 用户列表 and 用户组: passwd with the shadow password policy, and group.
 
 use std::collections::HashMap;
 
-use lovelycarve_plugin::{text::split_lines, Attributes, Result, Value, View};
+use lovelycarve_plugin::{text::split_lines, Result, Value, View};
 
 use crate::{
-    item::Artifact,
+    records::{integer, present, timestamp, Found, Group, Origin, User},
     text::{clean_text, is_digits, rfc3339},
 };
 
@@ -19,26 +19,49 @@ const PASSWORD_HASH_ALGORITHMS: [(&str, &str); 7] = [
     ("$7", "scrypt"),
 ];
 
-pub fn parse_passwd(text: Option<&str>) -> Vec<Attributes> {
+/// One `etc/passwd` line, as written.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PasswdEntry {
+    pub name: String,
+    pub uid: String,
+    pub gid: String,
+    pub gecos: Option<String>,
+    pub home: String,
+    pub shell: String,
+}
+
+/// The `etc/shadow` password policy of one user.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ShadowPolicy {
+    pub status: Option<String>,
+    pub algorithm: Option<String>,
+    pub hash: Option<String>,
+    pub last_change: Option<String>,
+    pub min_days: Option<String>,
+    pub max_days: Option<String>,
+    pub warn_days: Option<String>,
+}
+
+pub fn parse_passwd(text: Option<&str>) -> Vec<PasswdEntry> {
     let mut users = Vec::new();
     for line in text.map(split_lines).unwrap_or_default() {
         let parts: Vec<&str> = line.split(':').collect();
         let [name, _, uid, gid, gecos, home, shell, ..] = parts.as_slice() else {
             continue;
         };
-        let mut attributes = Attributes::new();
-        attributes.insert("linux.username", *name);
-        attributes.insert("linux.uid", *uid);
-        attributes.insert("linux.gid", *gid);
-        attributes.insert_optional("linux.gecos", clean_text(gecos, 200));
-        attributes.insert("linux.home", *home);
-        attributes.insert("linux.shell", *shell);
-        users.push(attributes);
+        users.push(PasswdEntry {
+            name: (*name).to_owned(),
+            uid: (*uid).to_owned(),
+            gid: (*gid).to_owned(),
+            gecos: clean_text(gecos, 200),
+            home: (*home).to_owned(),
+            shell: (*shell).to_owned(),
+        });
     }
     users
 }
 
-pub fn parse_shadow(text: Option<&str>) -> HashMap<String, Attributes> {
+pub fn parse_shadow(text: Option<&str>) -> HashMap<String, ShadowPolicy> {
     let mut policies = HashMap::new();
     for line in text.map(split_lines).unwrap_or_default() {
         let parts: Vec<&str> = line.split(':').collect();
@@ -46,7 +69,7 @@ pub fn parse_shadow(text: Option<&str>) -> HashMap<String, Attributes> {
             continue;
         }
         let (name, digest, last_change) = (parts[0], parts[1], parts[2]);
-        let mut attributes = Attributes::new();
+        let mut policy = ShadowPolicy::default();
         if !digest.is_empty() {
             let prefix: String = digest.chars().take(2).collect();
             let algorithm = PASSWORD_HASH_ALGORITHMS
@@ -54,116 +77,112 @@ pub fn parse_shadow(text: Option<&str>) -> HashMap<String, Attributes> {
                 .find_map(|(marker, algorithm)| (*marker == prefix).then_some(*algorithm))
                 .or_else(|| digest.starts_with("$argon2").then_some("argon2"));
             if let Some(algorithm) = algorithm {
-                attributes.insert("linux.password_algo", algorithm);
-                attributes.insert("linux.password_hash", digest);
+                policy.algorithm = Some(algorithm.to_owned());
+                policy.hash = Some(digest.to_owned());
             } else if digest.starts_with('!') {
-                attributes.insert("linux.password_status", "已锁定");
+                policy.status = Some("已锁定".to_owned());
             } else if digest == "*" {
-                attributes.insert("linux.password_status", "无密码(禁用)");
+                policy.status = Some("无密码(禁用)".to_owned());
             } else if digest == "x" {
-                attributes.insert("linux.password_status", "影子口令");
+                policy.status = Some("影子口令".to_owned());
             }
         }
         if is_digits(last_change) {
             let days = last_change.parse::<i64>().ok();
             if days.is_some_and(|days| days > 0) {
-                let changed = days
+                policy.last_change = days
                     .and_then(|days| days.checked_mul(86_400))
                     .and_then(rfc3339);
-                attributes.insert_optional("linux.password_last_change", changed);
             }
         }
-        for (value, key) in [
-            (parts[3], "linux.password_min_days"),
-            (parts[4], "linux.password_max_days"),
-            (parts[5], "linux.password_warn_days"),
-        ] {
-            if is_digits(value) {
-                attributes.insert(key, value);
-            }
-        }
-        policies.insert(name.to_owned(), attributes);
+        let days = |value: &str| is_digits(value).then(|| value.to_owned());
+        policy.min_days = days(parts[3]);
+        policy.max_days = days(parts[4]);
+        policy.warn_days = days(parts[5]);
+        policies.insert(name.to_owned(), policy);
     }
     policies
 }
 
-pub fn parse_group(text: Option<&str>) -> Vec<Attributes> {
+pub fn parse_group(text: Option<&str>) -> Vec<Group> {
     let mut groups = Vec::new();
     for line in text.map(split_lines).unwrap_or_default() {
         let parts: Vec<&str> = line.split(':').collect();
         let [name, _, gid, members, ..] = parts.as_slice() else {
             continue;
         };
-        let mut attributes = Attributes::new();
-        attributes.insert("linux.group", *name);
-        attributes.insert("linux.group_gid", *gid);
-        attributes.insert(
-            "linux.group_members",
-            clean_text(members, 200).unwrap_or_else(|| "无".to_owned()),
-        );
-        groups.push(attributes);
+        groups.push(Group {
+            group: present(*name),
+            gid: integer(gid),
+            members: clean_text(members, 200).unwrap_or_else(|| "无".to_owned()),
+        });
     }
     groups
 }
 
-pub fn collect(volume: &View) -> Result<Vec<Artifact>> {
-    let mut artifacts = Vec::new();
+/// The users of `etc/passwd` with their shadow policy.
+pub fn collect(volume: &View) -> Result<Vec<Found<User>>> {
     let policies =
         parse_shadow(crate::evidence::text(volume, "etc/shadow", 8 * 1024 * 1024)?.as_deref());
-    for mut attributes in
-        parse_passwd(crate::evidence::text(volume, "etc/passwd", 8 * 1024 * 1024)?.as_deref())
-    {
-        let name = attributes
-            .get("linux.username")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned();
-        if let Some(policy) = policies.get(&name) {
-            attributes.update(policy);
-            attributes.insert("linux.source", "etc/passwd;etc/shadow");
-        } else {
-            attributes.insert("linux.source", "etc/passwd");
-        }
-        let uid = attributes
-            .get("linux.uid")
-            .and_then(Value::as_str)
-            .and_then(|id| id.parse::<u32>().ok());
-        attributes.insert(
-            "linux.user_class",
-            if uid == Some(0) || uid.is_some_and(|id| id >= 1000 && id != 65534) {
-                "常规用户"
-            } else {
-                "系统用户"
-            },
-        );
-        artifacts.push(Artifact {
-            artifact_type: "linux.user".to_owned(),
-            title: format!("用户 {name}"),
-            value: Some(Value::from(name)),
-            attributes,
-        });
-    }
-    Ok(artifacts)
+    let entries =
+        parse_passwd(crate::evidence::text(volume, "etc/passwd", 8 * 1024 * 1024)?.as_deref());
+    Ok(entries
+        .into_iter()
+        .map(|entry| {
+            let policy = policies.get(&entry.name);
+            let origins = match policy {
+                Some(_) => vec![Origin::file("etc/passwd"), Origin::file("etc/shadow")],
+                None => vec![Origin::file("etc/passwd")],
+            };
+            let policy = policy.cloned().unwrap_or_default();
+            let class_id = entry.uid.parse::<u32>().ok();
+            let user_class =
+                if class_id == Some(0) || class_id.is_some_and(|id| id >= 1000 && id != 65534) {
+                    "常规用户"
+                } else {
+                    "系统用户"
+                };
+            Found::new(
+                User {
+                    username: present(entry.name),
+                    uid: integer(&entry.uid),
+                    user_class: user_class.to_owned(),
+                    gid: integer(&entry.gid),
+                    gecos: entry.gecos,
+                    home: present(entry.home),
+                    shell: present(entry.shell),
+                    password_status: policy.status,
+                    password_algo: policy.algorithm,
+                    password_last_change: timestamp(policy.last_change.as_deref()),
+                    password_min_days: policy.min_days.as_deref().and_then(integer),
+                    password_max_days: policy.max_days.as_deref().and_then(integer),
+                    password_warn_days: policy.warn_days.as_deref().and_then(integer),
+                    password_hash: policy.hash,
+                },
+                origins,
+            )
+        })
+        .collect())
 }
 
-pub fn groups(volume: &View) -> Result<Vec<Artifact>> {
+/// The `users` profile fact: user names by UID.
+pub fn names_by_uid(users: &[Found<User>]) -> Option<Value> {
+    let names: Vec<(Value, Value)> = users
+        .iter()
+        .filter_map(|found| {
+            let uid = found.record.uid?;
+            let name = found.record.username.as_deref()?;
+            Some((Value::from(uid.to_string()), Value::from(name)))
+        })
+        .collect();
+    (!names.is_empty()).then_some(Value::Map(names))
+}
+
+pub fn groups(volume: &View) -> Result<Vec<Found<Group>>> {
     Ok(
         parse_group(crate::evidence::text(volume, "etc/group", 8 * 1024 * 1024)?.as_deref())
             .into_iter()
-            .map(|mut attributes| {
-                attributes.insert("linux.source", "etc/group");
-                let name = attributes
-                    .get("linux.group")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned();
-                Artifact {
-                    artifact_type: "linux.group".to_owned(),
-                    title: name.clone(),
-                    value: Some(name.into()),
-                    attributes,
-                }
-            })
+            .map(|group| Found::new(group, vec![Origin::file("etc/group")]))
             .collect(),
     )
 }
@@ -171,13 +190,6 @@ pub fn groups(volume: &View) -> Result<Vec<Artifact>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn text(attributes: &Attributes, key: &str) -> Option<String> {
-        attributes
-            .get(key)
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-    }
 
     #[test]
     fn policy_fields_and_hash_algorithm() {
@@ -188,49 +200,26 @@ mod tests {
              bcrypt:$2b$12$abc:0::::::\n",
         ));
         let root = &policies["root"];
+        assert_eq!(root.algorithm.as_deref(), Some("yescrypt"));
+        assert_eq!(root.max_days.as_deref(), Some("99999"));
         assert_eq!(
-            text(root, "linux.password_algo").as_deref(),
-            Some("yescrypt")
-        );
-        assert_eq!(
-            text(root, "linux.password_max_days").as_deref(),
-            Some("99999")
-        );
-        assert_eq!(
-            text(root, "linux.password_last_change").as_deref(),
+            root.last_change.as_deref(),
             Some("2024-05-12T00:00:00+00:00")
         );
-        assert_eq!(
-            text(&policies["daemon"], "linux.password_status").as_deref(),
-            Some("无密码(禁用)")
-        );
-        assert_eq!(
-            text(&policies["locked"], "linux.password_status").as_deref(),
-            Some("已锁定")
-        );
-        assert_eq!(
-            text(&policies["bcrypt"], "linux.password_algo").as_deref(),
-            Some("Blowfish")
-        );
-        assert!(!policies["bcrypt"].contains_key("linux.password_last_change"));
+        assert_eq!(policies["daemon"].status.as_deref(), Some("无密码(禁用)"));
+        assert_eq!(policies["locked"].status.as_deref(), Some("已锁定"));
+        assert_eq!(policies["bcrypt"].algorithm.as_deref(), Some("Blowfish"));
+        assert_eq!(policies["bcrypt"].last_change, None);
     }
 
     #[test]
     fn passwd_and_group_records() {
         let users = parse_passwd(Some("root:x:0:0:root:/root:/usr/bin/zsh\nshort:x:1\n"));
         assert_eq!(users.len(), 1);
-        assert_eq!(
-            text(&users[0], "linux.shell").as_deref(),
-            Some("/usr/bin/zsh")
-        );
+        assert_eq!(users[0].shell, "/usr/bin/zsh");
         let groups = parse_group(Some("root:x:0:\nsudo:x:27:kali,  alice\n"));
-        assert_eq!(
-            text(&groups[0], "linux.group_members").as_deref(),
-            Some("无")
-        );
-        assert_eq!(
-            text(&groups[1], "linux.group_members").as_deref(),
-            Some("kali, alice")
-        );
+        assert_eq!(groups[0].members, "无");
+        assert_eq!(groups[1].members, "kali, alice");
+        assert_eq!(groups[1].gid, Some(27));
     }
 }

@@ -1,16 +1,14 @@
 /*
  * LovelyCarve plugin C ABI, version 1.
  *
- * A plugin is a native library (.dll / .so / .dylib) next to its plugin.toml
+ * A plugin is a native library (.dll / .so / .dylib) next to its plugin.json
  * that exports lovelycarve_plugin_v1. The host passes its function table and
- * receives the plugin's. The same library runs inside lc-plugin-host
- * (isolation = "process", the default) or directly in LovelyCarve
- * (isolation = "in_process").
+ * receives the plugin's. The library runs inside lc-plugin-host, one process
+ * per task.
  *
- * Every payload is MessagePack. A call names an LPP v1 method
- * (docs/PLUGIN_PROTOCOL.md) and carries that method's params; an
- * LC_STATUS_OK reply carries the method's result and an LC_STATUS_ERROR reply
- * a {code, message} map.
+ * Every payload is MessagePack. A call names a method (docs/PLUGIN_PROTOCOL.md)
+ * and carries that method's params; an LC_STATUS_OK reply carries the
+ * method's result and an LC_STATUS_ERROR reply a {code, message} map.
  *
  * Ownership: a reply buffer is filled by the callee and released by the caller
  * through the callee's free_buffer, so each side frees memory with its own
@@ -63,7 +61,7 @@ typedef struct lc_host_api_v1 {
     uint32_t abi_version; /* LC_ABI_VERSION */
     uint32_t struct_size; /* sizeof(lc_host_api_v1) */
     void *context;
-    /* Plugin -> host LPP call: source.*, file.*, evidence.*, host.progress. */
+    /* Plugin -> host call: run.*, file.*, view.*, source.*. */
     int32_t (*call)(void *context, lc_bytes method, lc_bytes params, lc_buffer *out);
     /* Releases a reply filled by call. */
     void (*free_buffer)(void *context, lc_buffer *buffer);
@@ -76,10 +74,10 @@ typedef struct lc_plugin_api_v1 {
     uint32_t abi_version; /* LC_ABI_VERSION */
     uint32_t struct_size; /* sizeof(lc_plugin_api_v1) */
     void *instance;
-    /* plugin.hello params: {protocol_min, protocol_max,
-     * plugin: {id, name, version}, capabilities: [...]}. */
+    /* plugin.hello params: {protocol, descriptor}, the descriptor being the
+     * package's plugin.json without its library member. */
     int32_t (*describe)(void *instance, lc_buffer *out);
-    /* Host -> plugin LPP call: fs.*, analyzer.*, plugin.shutdown. call_id is
+    /* Host -> plugin call: run.start, fs.*, plugin.shutdown. call_id is
      * unique among in-flight calls. */
     int32_t (*call)(void *instance, uint64_t call_id, lc_bytes method, lc_bytes params,
                     lc_buffer *out);

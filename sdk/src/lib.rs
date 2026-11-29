@@ -1,18 +1,20 @@
 //! LovelyCarve plugin SDK.
 //!
-//! A LovelyCarve plugin is a native library (`.dll` / `.so` / `.dylib`) in
-//! a package next to its `plugin.toml`. It exports one C ABI entry point
-//! ([`abi::ENTRY_SYMBOL`]) and runs inside the out-of-process loader
-//! `lc-plugin-host`; calls carry LPP v2 method names and MessagePack
-//! payloads ([`protocol`]).
+//! A LovelyCarve plugin is a native library (`.dll` / `.so` / `.dylib`) that
+//! exports one C ABI entry point ([`abi::ENTRY_SYMBOL`]) and runs inside the
+//! out-of-process loader `lc-plugin-host`. The plugin declares itself in
+//! code: its identity, its [`Analyzer`]s and the typed records they emit.
+//! The build writes that declaration next to the library as `plugin.json`
+//! ([`descriptor`]), which is all LovelyCarve reads before it runs the
+//! plugin.
 //!
-//! An analyzer emits typed records as it goes. Declare each record type
-//! with `#[derive(Record)]`, register the types and analyzers on a
-//! [`Plugin`] and export it. The plugin and every record type carry an SVG
-//! icon compiled into the library ([`icon`]):
+//! An analyzer does one thing on one kind of target and emits records as it
+//! goes. Declare each record type with `#[derive(Record)]`; the plugin and
+//! every record type carry an SVG icon compiled into the library
+//! ([`icon`]):
 //!
 //! ```ignore
-//! use lovelycarve_plugin::{Plugin, Record, Run, Result};
+//! use lovelycarve_plugin::{Analyzer, Plugin, Record, Run, Result};
 //!
 //! #[derive(Record)]
 //! #[record(id = "demo.user", label = "用户", icon = "icons/user.svg")]
@@ -34,9 +36,14 @@
 //!
 //! fn plugin() -> Plugin {
 //!     Plugin::new("org.example.demo")
+//!         .name("示例插件")
 //!         .icon(include_str!("../icons/demo.svg"))
-//!         .record::<User>()
-//!         .analyzer("users", users)
+//!         .analyzer(
+//!             Analyzer::new("users", users)
+//!                 .label("用户")
+//!                 .target("os.linux")
+//!                 .emits::<User>(),
+//!         )
 //! }
 //!
 //! lovelycarve_plugin::export_plugin!(plugin);
@@ -51,8 +58,10 @@
 extern crate self as lovelycarve_plugin;
 
 pub mod abi;
+mod analyzer;
 #[cfg(feature = "loader")]
 pub mod bridge;
+pub mod descriptor;
 mod error;
 mod file;
 mod filesystem;
@@ -75,6 +84,8 @@ pub mod value;
 mod view;
 pub mod wire;
 
+pub use analyzer::{Analyze, Analyzer, AnalyzerOption};
+pub use descriptor::{OptionValue, Permission};
 pub use error::{Error, Result};
 pub use file::{FileReader, FileRef, MaterializedFile};
 pub use filesystem::{
@@ -84,11 +95,11 @@ pub use filesystem::{
 pub use host::{Context, LogLevel};
 #[cfg(feature = "derive")]
 pub use lovelycarve_plugin_derive::Record;
-pub use plugin::{Plugin, SDK_VERSION};
+pub use plugin::{PackageInfo, Plugin, SDK_VERSION};
 pub use protocol::{MountInfo, SystemInfo, Timestamps};
 pub use record::{DynamicRecord, FieldType, Json, Record, Severity, SourceRef, Timestamp};
 pub use rmpv::Value;
-pub use run::{Analyzer, Emit, Options, Profile, Run};
+pub use run::{Emit, Options, Profile, Run};
 pub use schema::{FieldKind, FieldSchema, MessageLayout, PropertyLayout, RecordSchema};
 pub use source::{Source, MAX_HOST_READ};
 pub use view::{Node, NodeKind, View};

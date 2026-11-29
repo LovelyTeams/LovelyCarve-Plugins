@@ -4,7 +4,7 @@ set windows-shell := ["pwsh", "-NoProfile", "-Command"]
 default:
     @just --list
 
-# Build the host and stage every plugin package (library and schema.json); pass --release for shipping libraries.
+# Build the host and stage every plugin package (library and plugin.json); pass --release for shipping libraries.
 build *args:
     bun scripts/build.mjs {{ args }}
 

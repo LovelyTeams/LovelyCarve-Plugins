@@ -1,40 +1,113 @@
-use std::{collections::HashMap, sync::Arc};
-
-use crate::{
-    icon::validate_plugin_icons,
-    protocol::Hello,
-    record::{profile_fact_schema, Record},
-    schema::{schema_hash, validate_identifier, RecordSchema, MAX_RECORD_TYPES},
-    wire::PROTOCOL_VERSION,
-    Analyzer, FileSystemParser,
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
 };
 
-/// SDK version reported in `plugin.hello`.
+use crate::{
+    analyzer::Analyzer,
+    descriptor::{Descriptor, FilesystemDescriptor, Permission, Requirements, FORMAT},
+    record::{profile_fact_schema, Record},
+    schema::RecordSchema,
+    FileSystemParser,
+};
+
+/// SDK version written into every descriptor.
 pub const SDK_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// A plugin's record types and implementations. The constructor passed to
-/// [`crate::export_plugin!`] builds one per instance. The id must match the
-/// package manifest, every analyzer the manifest declares must be
-/// registered under its id, and every record type an analyzer emits must
-/// be registered with [`Plugin::record`]. The plugin and each of its record
-/// types carry an SVG icon compiled into the library ([`crate::icon`]).
+/// What the plugin crate's `Cargo.toml` says about the package;
+/// [`crate::export_plugin!`] reads it at compile time.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PackageInfo {
+    pub version: &'static str,
+    pub license: Option<&'static str>,
+}
+
+impl PackageInfo {
+    /// The package information of tests that build a plugin by hand.
+    pub const TEST: Self = Self {
+        version: "0.0.0",
+        license: None,
+    };
+}
+
+/// A plugin: its identity, its analyzers and the record types they emit.
+/// The constructor passed to [`crate::export_plugin!`] builds one per
+/// instance; [`Plugin::descriptor`] turns it into the package descriptor
+/// (`plugin.json`). The plugin and each of its record types carry an SVG
+/// icon compiled into the library ([`crate::icon`]).
 pub struct Plugin {
     pub(crate) id: String,
+    name: String,
+    description: Option<String>,
+    publisher: Option<String>,
+    memory: Option<String>,
+    permissions: Vec<Permission>,
+    requires_host: Option<String>,
     pub(crate) icon: String,
     pub(crate) records: Vec<RecordSchema>,
-    pub(crate) analyzers: Vec<(String, Box<dyn Analyzer>)>,
+    pub(crate) analyzers: Vec<Analyzer>,
     pub(crate) parsers: Vec<Box<dyn FileSystemParser>>,
+    /// Record types registered twice with different schemas.
+    conflicts: Vec<String>,
 }
 
 impl Plugin {
     pub fn new(id: impl Into<String>) -> Self {
+        let id = id.into();
         Self {
-            id: id.into(),
+            name: id.clone(),
+            id,
+            description: None,
+            publisher: None,
+            memory: None,
+            permissions: Vec::new(),
+            requires_host: None,
             icon: String::new(),
             records: vec![profile_fact_schema()],
             analyzers: Vec::new(),
             parsers: Vec::new(),
+            conflicts: Vec::new(),
         }
+    }
+
+    /// The default (Chinese) display name; `plugin.name` in a locale file
+    /// translates it.
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = name.into();
+        self
+    }
+
+    /// One line on what the plugin does (`plugin.description` translates
+    /// it).
+    pub fn description(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+
+    pub fn publisher(mut self, publisher: impl Into<String>) -> Self {
+        self.publisher = Some(publisher.into());
+        self
+    }
+
+    /// The memory limit of the plugin process (`512MiB`, `1GiB`; 2 GiB by
+    /// default).
+    pub fn memory(mut self, memory: impl Into<String>) -> Self {
+        self.memory = Some(memory.into());
+        self
+    }
+
+    pub fn permission(mut self, permission: Permission) -> Self {
+        if !self.permissions.contains(&permission) {
+            self.permissions.push(permission);
+        }
+        self
+    }
+
+    /// A semantic version requirement on LovelyCarve (`>=1.7.0`), for a
+    /// plugin that needs something a newer release added.
+    pub fn requires_host(mut self, requirement: impl Into<String>) -> Self {
+        self.requires_host = Some(requirement.into());
+        self
     }
 
     /// Sets the plugin's icon, an SVG document compiled into the library:
@@ -44,20 +117,25 @@ impl Plugin {
         self
     }
 
-    /// Registers a record type.
+    /// Registers a record type no analyzer names with
+    /// [`Analyzer::emits`].
     pub fn record<R: Record>(self) -> Self {
         self.schema(R::schema())
     }
 
-    /// Registers a run-time schema (for [`crate::DynamicRecord`]).
+    /// Registers a run-time schema (for [`crate::DynamicRecord`]); analyzers
+    /// declare it with [`Analyzer::emits_type`].
     pub fn schema(mut self, schema: RecordSchema) -> Self {
-        self.records.push(schema);
+        self.register(schema);
         self
     }
 
-    /// Registers an analyzer under the id its manifest declares.
-    pub fn analyzer(mut self, id: impl Into<String>, analyzer: impl Analyzer + 'static) -> Self {
-        self.analyzers.push((id.into(), Box::new(analyzer)));
+    /// Adds an analyzer and the record types it emits.
+    pub fn analyzer(mut self, analyzer: Analyzer) -> Self {
+        for schema in analyzer.schemas.clone() {
+            self.register(schema);
+        }
+        self.analyzers.push(analyzer);
         self
     }
 
@@ -66,49 +144,67 @@ impl Plugin {
         self
     }
 
-    /// Checks ids, schemas and duplicates; a plugin that fails is refused
-    /// at the handshake.
-    pub fn validate(&self) -> Result<(), String> {
-        if self.records.len() > MAX_RECORD_TYPES {
-            return Err(format!(
-                "a plugin registers at most {MAX_RECORD_TYPES} record types"
-            ));
+    fn register(&mut self, schema: RecordSchema) {
+        match self
+            .records
+            .iter()
+            .find(|known| known.record_type == schema.record_type)
+        {
+            Some(known) if *known == schema => {}
+            Some(_) => self.conflicts.push(schema.record_type),
+            None => self.records.push(schema),
         }
-        let mut types = std::collections::HashSet::new();
-        for schema in &self.records {
-            schema.validate()?;
-            if !types.insert(schema.record_type.as_str()) {
-                return Err(format!(
-                    "record type {} is registered twice",
-                    schema.record_type
-                ));
-            }
-        }
-        let mut analyzers = std::collections::HashSet::new();
-        for (id, _) in &self.analyzers {
-            validate_identifier("analyzer id", id)?;
-            if !analyzers.insert(id.as_str()) {
-                return Err(format!("analyzer {id} is registered twice"));
-            }
-        }
-        validate_plugin_icons(&self.icon, &self.records)
     }
 
-    pub(crate) fn hello(&self) -> Hello {
-        Hello {
-            protocol: PROTOCOL_VERSION,
-            plugin: self.id.clone(),
+    /// The package descriptor of this plugin, its hash included. The
+    /// `library` is left for the build to fill in.
+    pub fn descriptor(&self, package: &PackageInfo) -> Descriptor {
+        let mut descriptor = Descriptor {
+            format: FORMAT,
+            id: self.id.clone(),
+            name: self.name.clone(),
+            version: package.version.to_owned(),
+            description: self.description.clone(),
+            publisher: self.publisher.clone(),
+            license: package.license.map(str::to_owned),
             sdk: SDK_VERSION.to_owned(),
+            requires: Requirements {
+                host: self.requires_host.clone(),
+            },
+            library: String::new(),
+            memory: self.memory.clone(),
+            permissions: self.permissions.clone(),
             icon: self.icon.clone(),
-            analyzers: self.analyzers.iter().map(|(id, _)| id.clone()).collect(),
+            analyzers: self
+                .analyzers
+                .iter()
+                .map(|analyzer| analyzer.descriptor.clone())
+                .collect(),
             filesystems: self
                 .parsers
                 .iter()
-                .map(|parser| parser.filesystem().to_owned())
+                .map(|parser| FilesystemDescriptor {
+                    id: parser.filesystem().to_owned(),
+                    priority: parser.priority(),
+                })
                 .collect(),
             records: self.records.clone(),
-            schema_hash: schema_hash(&self.records),
+            hash: String::new(),
+        };
+        descriptor.hash = descriptor.compute_hash();
+        descriptor
+    }
+
+    /// Checks the descriptor ([`Descriptor::validate`]) and what only the
+    /// builder sees (a record type registered twice with different
+    /// schemas); a plugin that fails is refused at the handshake.
+    pub fn validate(&self, package: &PackageInfo) -> Result<(), String> {
+        if let Some(record_type) = self.conflicts.first() {
+            return Err(format!(
+                "record type {record_type} is registered twice with different schemas"
+            ));
         }
+        self.descriptor(package).validate()
     }
 
     pub(crate) fn schema_map(&self) -> Arc<HashMap<String, RecordSchema>> {
@@ -118,5 +214,18 @@ impl Plugin {
                 .map(|schema| (schema.record_type.clone(), schema.clone()))
                 .collect(),
         )
+    }
+
+    /// The record types each analyzer may emit, by analyzer id.
+    pub(crate) fn emitted_types(&self) -> HashMap<String, Arc<HashSet<String>>> {
+        self.analyzers
+            .iter()
+            .map(|analyzer| {
+                (
+                    analyzer.descriptor.id.clone(),
+                    Arc::new(analyzer.descriptor.emits.iter().cloned().collect()),
+                )
+            })
+            .collect()
     }
 }

@@ -332,7 +332,7 @@ impl DynamicRecord {
 
 /// The built-in record type behind [`crate::Run::provide`]: one evidence
 /// profile fact (time zone, host name, user names, …).
-pub(crate) const PROFILE_FACT: &str = "profile.fact";
+pub const PROFILE_FACT: &str = "profile.fact";
 
 pub(crate) fn profile_fact_schema() -> RecordSchema {
     RecordSchema::new(PROFILE_FACT, "检材画像")

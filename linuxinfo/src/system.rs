@@ -1,13 +1,13 @@
 //! 系统信息: os-release → redhat-release → debian_version, plus hostname,
-//! timezone, kernel and hosts.
+//! timezone and kernel versions.
 
 use std::collections::HashMap;
 
 use lovelycarve_plugin::{text::split_lines, Result, View};
 
 use crate::{
-    item::Artifact,
     list_or_empty,
+    records::{present, Found, Origin, SystemInfo, Timezone},
     text::{lstrip, strip, strip_quotes},
 };
 
@@ -25,7 +25,7 @@ pub fn parse_os_release(text: Option<&str>) -> HashMap<String, String> {
 }
 
 /// One record per source field, matching the report's name/key/value layout.
-pub fn collect(volume: &View) -> Result<Vec<Artifact>> {
+pub fn collect(volume: &View) -> Result<Vec<Found<SystemInfo>>> {
     let source = if volume.exists("etc/os-release")? {
         "etc/os-release"
     } else {
@@ -80,23 +80,27 @@ pub fn collect(volume: &View) -> Result<Vec<Artifact>> {
     Ok(records)
 }
 
-fn field(name: &str, key: &str, value: &str, source: &str) -> Artifact {
-    Artifact {
-        artifact_type: "linux.systeminfo".to_owned(),
-        title: name.to_owned(),
-        value: Some(value.into()),
-        attributes: [
-            ("linux.key", key),
-            ("linux.field_value", value),
-            ("linux.source", source),
-        ]
-        .into_iter()
-        .collect(),
-    }
+fn field(name: &str, key: &str, value: &str, source: &str) -> Found<SystemInfo> {
+    Found::new(
+        SystemInfo {
+            name: name.to_owned(),
+            key: key.to_owned(),
+            value: present(value),
+        },
+        vec![Origin::file(source)],
+    )
+}
+
+/// The host name a system-information run read, for the profile.
+pub fn hostname(records: &[Found<SystemInfo>]) -> Option<String> {
+    records
+        .iter()
+        .find(|found| found.record.key == "hostname")
+        .and_then(|found| found.record.value.clone())
 }
 
 /// The zone identifier comes from evidence; DST is date-dependent and is not inferred from the host clock.
-pub fn timezone(volume: &View) -> Result<Vec<Artifact>> {
+pub fn timezone(volume: &View) -> Result<Vec<Found<Timezone>>> {
     let mut zone =
         crate::evidence::text(volume, "etc/timezone", 4096)?.map(|text| text.trim().to_owned());
     let mut source = "etc/timezone";
@@ -115,17 +119,7 @@ pub fn timezone(volume: &View) -> Result<Vec<Artifact>> {
     Ok(zone
         .filter(|zone| !zone.is_empty())
         .into_iter()
-        .map(|zone| Artifact {
-            artifact_type: "linux.timezone".to_owned(),
-            title: zone.clone(),
-            value: Some(zone.clone().into()),
-            attributes: [
-                ("linux.timezone", zone),
-                ("linux.source", source.to_owned()),
-            ]
-            .into_iter()
-            .collect(),
-        })
+        .map(|timezone| Found::new(Timezone { timezone }, vec![Origin::file(source)]))
         .collect())
 }
 
@@ -143,5 +137,21 @@ mod tests {
             Some("Kali GNU/Linux Rolling")
         );
         assert!(!fields.contains_key("# NAME"));
+    }
+
+    #[test]
+    fn the_host_name_record_feeds_the_profile() {
+        let records = vec![
+            field("系统", "PRETTY_NAME", "Kali", "etc/os-release"),
+            field("主机名", "hostname", "kali-box", "etc/hostname"),
+        ];
+        assert_eq!(hostname(&records).as_deref(), Some("kali-box"));
+        assert_eq!(hostname(&records[..1]), None);
+        assert_eq!(
+            field("主机名", "hostname", " ", "etc/hostname")
+                .record
+                .value,
+            None
+        );
     }
 }

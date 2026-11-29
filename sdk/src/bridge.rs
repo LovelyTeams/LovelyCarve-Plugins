@@ -64,8 +64,8 @@ pub fn serve(
     outcome
 }
 
-/// The library's `plugin.hello`. The library runs with a host table that
-/// refuses every call, so describing reads no evidence.
+/// The library's `plugin.hello` (its descriptor). The library runs with a
+/// host table that refuses every call, so describing reads no evidence.
 pub fn describe(entry: EntryFn) -> crate::Result<protocol::Hello> {
     let host: &'static HostApiV1 = Box::leak(Box::new(HostApiV1 {
         abi_version: abi::ABI_VERSION,
@@ -358,9 +358,17 @@ mod tests {
         time::Duration,
     };
 
-    use crate::{abi::PluginApiV1, runtime, Plugin, Run};
+    use crate::{abi::PluginApiV1, runtime, Analyzer, PackageInfo, Plugin, Record, Run};
 
     use super::*;
+
+    #[derive(Record)]
+    #[record(id = "test.head", label = "文件头", icon = "icons/example.svg")]
+    #[allow(dead_code)]
+    struct Head {
+        #[field(label = "内容")]
+        head: String,
+    }
 
     /// Reads the first input's head into the summary; `wait` blocks until
     /// the run is cancelled.
@@ -384,11 +392,16 @@ mod tests {
     fn test_plugin() -> Plugin {
         Plugin::new("org.test.bridge")
             .icon(crate::icon::EXAMPLE_ICON)
-            .analyzer("head", head)
+            .analyzer(
+                Analyzer::new("head", head)
+                    .label("文件头")
+                    .target("file")
+                    .emits::<Head>(),
+            )
     }
 
     unsafe extern "C" fn test_entry(host: *const HostApiV1, plugin: *mut PluginApiV1) -> i32 {
-        unsafe { runtime::entry(host, plugin, test_plugin) }
+        unsafe { runtime::entry(host, plugin, test_plugin, PackageInfo::TEST) }
     }
 
     /// Plays LovelyCarve's side of the pipes.
@@ -420,7 +433,7 @@ mod tests {
             };
             assert_eq!(method, protocol::method::HELLO);
             let hello: protocol::Hello = protocol::from_value(params).expect("hello");
-            assert_eq!(hello.plugin, "org.test.bridge");
+            assert_eq!(hello.descriptor.id, "org.test.bridge");
             assert_eq!(hello.protocol, wire::PROTOCOL_VERSION);
             host.send(LppMessage::success(1, Value::Nil));
             host
@@ -490,8 +503,18 @@ mod tests {
     #[test]
     fn describe_reports_the_plugin_without_a_host() {
         let hello = describe(test_entry).expect("describe");
-        assert_eq!(hello.plugin, "org.test.bridge");
-        assert_eq!(hello.analyzers, vec!["head"]);
+        let descriptor = hello.descriptor;
+        assert_eq!(descriptor.id, "org.test.bridge");
+        assert_eq!(
+            descriptor
+                .analyzers
+                .iter()
+                .map(|analyzer| (analyzer.id.as_str(), analyzer.emits.clone()))
+                .collect::<Vec<_>>(),
+            vec![("head", vec!["test.head".to_owned()])]
+        );
+        assert_eq!(descriptor.hash, descriptor.compute_hash());
+        assert_eq!(descriptor.version, "0.0.0");
     }
 
     #[test]

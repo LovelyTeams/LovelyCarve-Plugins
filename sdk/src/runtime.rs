@@ -4,7 +4,7 @@
 
 use std::{
     any::Any,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ffi::c_void,
     panic::{catch_unwind, AssertUnwindSafe},
     sync::{
@@ -19,7 +19,8 @@ use crate::{
     abi::{self, Buffer, Bytes, HostApiV1, PluginApiV1},
     filesystem::{FsNode, Probe},
     host::{Context, HostConnection, LogLevel},
-    protocol::{self, method, RunStart},
+    plugin::PackageInfo,
+    protocol::{self, method, Hello, RunStart},
     run::Run,
     schema::RecordSchema,
     value, Error, Plugin, Result, Source, Volume,
@@ -29,11 +30,12 @@ use crate::{
 const MAX_CACHED_SOURCES: usize = 16;
 
 /// Exports `$constructor: fn() -> Plugin` as the plugin entry point
-/// [`crate::abi::ENTRY_SYMBOL`]. Use it once per plugin library.
+/// [`crate::abi::ENTRY_SYMBOL`]. Use it once per plugin library. The
+/// package version and license come from the plugin crate's `Cargo.toml`.
 #[macro_export]
 macro_rules! export_plugin {
     ($constructor:path) => {
-        /// LovelyCarve plugin entry point (C ABI v1, LPP v2).
+        /// LovelyCarve plugin entry point (C ABI v1).
         ///
         /// # Safety
         ///
@@ -44,7 +46,11 @@ macro_rules! export_plugin {
             host: *const $crate::abi::HostApiV1,
             plugin: *mut $crate::abi::PluginApiV1,
         ) -> i32 {
-            unsafe { $crate::runtime::entry(host, plugin, $constructor) }
+            const PACKAGE: $crate::PackageInfo = $crate::PackageInfo {
+                version: env!("CARGO_PKG_VERSION"),
+                license: option_env!("CARGO_PKG_LICENSE"),
+            };
+            unsafe { $crate::runtime::entry(host, plugin, $constructor, PACKAGE) }
         }
     };
 }
@@ -60,6 +66,7 @@ pub unsafe fn entry(
     host: *const HostApiV1,
     plugin: *mut PluginApiV1,
     constructor: fn() -> Plugin,
+    package: PackageInfo,
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
         if host.is_null() || plugin.is_null() {
@@ -70,7 +77,7 @@ pub unsafe fn entry(
             return abi::STATUS_ABI_MISMATCH;
         }
         let host = HostConnection::new(unsafe { *host });
-        let instance = Box::new(Instance::new(constructor(), host));
+        let instance = Box::new(Instance::new(constructor(), package, host));
         unsafe {
             plugin.write(PluginApiV1 {
                 abi_version: abi::ABI_VERSION,
@@ -120,7 +127,10 @@ impl Method {
 
 struct Instance {
     plugin: Plugin,
+    package: PackageInfo,
     schemas: Arc<HashMap<String, RecordSchema>>,
+    /// The record types each analyzer declares, by analyzer id.
+    emits: HashMap<String, Arc<HashSet<String>>>,
     host: HostConnection,
     sources: Mutex<HashMap<String, Source>>,
     selected_parsers: Mutex<HashMap<String, usize>>,
@@ -130,10 +140,12 @@ struct Instance {
 }
 
 impl Instance {
-    fn new(plugin: Plugin, host: HostConnection) -> Self {
+    fn new(plugin: Plugin, package: PackageInfo, host: HostConnection) -> Self {
         Self {
             schemas: plugin.schema_map(),
+            emits: plugin.emitted_types(),
             plugin,
+            package,
             host,
             sources: Mutex::default(),
             selected_parsers: Mutex::default(),
@@ -168,17 +180,28 @@ impl Instance {
             .plugin
             .analyzers
             .iter()
-            .find(|(id, _)| *id == start.analyzer)
-            .map(|(_, analyzer)| analyzer)
+            .find(|analyzer| analyzer.descriptor.id == start.analyzer)
             .ok_or_else(|| {
                 Error::new(
                     "INVALID_ANALYZER",
                     format!("analyzer {} is not registered", start.analyzer),
                 )
             })?;
-        let run = Run::new(context.clone(), start, Arc::clone(&self.schemas));
-        analyzer.run(&run)?;
+        let emits = self.emits.get(&start.analyzer).cloned().unwrap_or_default();
+        let run = Run::new(context.clone(), start, Arc::clone(&self.schemas), emits);
+        analyzer.code.run(&run)?;
         protocol::to_value(&run.finish()?)
+    }
+
+    /// `plugin.hello`: the validated descriptor.
+    fn hello(&self) -> Result<Hello> {
+        self.plugin
+            .validate(&self.package)
+            .map_err(|message| Error::new("PLUGIN_INVALID", message))?;
+        Ok(Hello {
+            protocol: protocol::PROTOCOL_VERSION,
+            descriptor: self.plugin.descriptor(&self.package),
+        })
     }
 
     fn dispatch_value(&self, method: Method, params: &Value) -> Result<Value> {
@@ -371,11 +394,7 @@ unsafe fn instance_ref<'a>(instance: *mut c_void) -> Result<&'a Instance> {
 unsafe extern "C" fn describe(instance: *mut c_void, out: *mut Buffer) -> i32 {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         let instance = unsafe { instance_ref(instance) }?;
-        instance
-            .plugin
-            .validate()
-            .map_err(|message| Error::new("PLUGIN_INVALID", message))?;
-        protocol::to_value(&instance.plugin.hello())
+        protocol::to_value(&instance.hello()?)
     }));
     unsafe { reply(out, outcome) }
 }

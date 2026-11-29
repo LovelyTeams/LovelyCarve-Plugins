@@ -1,19 +1,19 @@
 //! 服务列表 + 开机启动项: systemd units, `.wants` / `.requires` links and
-//! SysV init.d scripts. Both sub-items share one enumeration per analysis.
+//! SysV init.d scripts, read in one enumeration.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use lovelycarve_plugin::{text::split_lines, Attributes, Result, Value, View};
+use lovelycarve_plugin::{text::split_lines, Result, View};
 
 use crate::{
-    item::Artifact,
     list_or_empty,
-    text::{clean_optional, clean_text, retain_truthy, strip},
+    records::{Autostart, Found, Origin, Service},
+    text::{clean_optional, clean_text, strip},
 };
 
 pub struct Collected {
-    pub services: Vec<Artifact>,
-    pub autostart: Vec<Artifact>,
+    pub services: Vec<Found<Service>>,
+    pub autostart: Vec<Found<Autostart>>,
 }
 
 /// `Section.Key` → value; later assignments win.
@@ -62,9 +62,16 @@ pub fn parse_init_script_header(head: &str) -> InitScriptHeader {
     header
 }
 
+/// A `.wants` / `.requires` link, until the unit it names is read.
+struct Link {
+    found: Found<Autostart>,
+    /// `systemd/<target>.wants`.
+    directory: String,
+}
+
 pub fn collect(volume: &View) -> Result<Collected> {
     let mut services = Vec::new();
-    let mut autostart = Vec::new();
+    let mut links = Vec::new();
     let mut enabled_units = HashSet::new();
 
     for node in list_or_empty(volume, "etc/systemd/system")? {
@@ -79,14 +86,24 @@ pub fn collect(volume: &View) -> Result<Collected> {
                 continue;
             }
             enabled_units.insert(entry.name.clone());
-            let mut attributes = Attributes::new();
-            attributes.insert("linux.name", entry.name.as_str());
-            attributes.insert("linux.source", format!("systemd/{}", node.name));
-            attributes.insert(
-                "source.path",
-                format!("etc/systemd/system/{}/{}", node.name, entry.name),
-            );
-            autostart.push(autostart_artifact(entry.name, attributes));
+            let directory = format!("systemd/{}", node.name);
+            links.push(Link {
+                found: Found::new(
+                    Autostart {
+                        name: entry.name.clone(),
+                        origin: directory.clone(),
+                        runlevels: None,
+                        target: None,
+                        description: None,
+                        exec_start: None,
+                    },
+                    vec![Origin::file(format!(
+                        "etc/systemd/system/{}/{}",
+                        node.name, entry.name
+                    ))],
+                ),
+                directory,
+            });
         }
     }
 
@@ -104,117 +121,89 @@ pub fn collect(volume: &View) -> Result<Collected> {
         let values = parse_systemd_unit(
             &crate::evidence::text(volume, &path, 256 * 1024)?.unwrap_or_default(),
         );
-        let value = |key: &str| {
-            values
-                .get(key)
-                .map(String::as_str)
-                .filter(|value| !value.is_empty())
-        };
-        let mut attributes = Attributes::new();
-        attributes.insert("linux.source", path.as_str());
-        for key in [
-            "Unit.Documentation",
-            "Unit.After",
-            "Unit.Requires",
-            "Unit.Wants",
-            "Service.User",
-            "Service.EnvironmentFile",
-            "Service.ExecStop",
-            "Install.WantedBy",
-            "Install.Alias",
-        ] {
-            let name = format!("linux.{}", key.replace('.', "_").to_lowercase());
-            attributes.insert_optional(name, value(key));
-        }
-        attributes.insert_optional("linux.description", value("Unit.Description"));
-        attributes.insert(
-            "linux.service_type",
-            value("Service.Type").unwrap_or("simple"),
-        );
-        attributes.insert("linux.restart", value("Service.Restart").unwrap_or("no"));
-        attributes.insert_optional(
-            "linux.exec_start",
-            clean_optional(value("Service.ExecStart"), 300),
-        );
-        attributes.insert(
-            "linux.enabled",
-            if enabled_units.contains(&unit) {
+        let value = |key: &str| values.get(key).filter(|value| !value.is_empty()).cloned();
+        let service = Service {
+            name: unit.clone(),
+            unit: path.clone(),
+            description: value("Unit.Description"),
+            service_type: Some(value("Service.Type").unwrap_or_else(|| "simple".to_owned())),
+            exec_start: clean_optional(value("Service.ExecStart").as_deref(), 300),
+            restart: Some(value("Service.Restart").unwrap_or_else(|| "no".to_owned())),
+            enabled: if enabled_units.contains(&unit) {
                 "是"
             } else {
                 "否"
-            },
-        );
-        retain_truthy(&mut attributes);
-        for item in &mut autostart {
-            if item.value.as_ref().and_then(Value::as_str) == Some(unit.as_str()) {
-                let target = item.attributes.get("linux.source").cloned();
-                let link_path = item.attributes.get("source.path").cloned();
-                item.attributes.update(&attributes);
-                item.attributes.insert_optional("linux.target", target);
-                if let Some(link_path) = link_path {
-                    item.attributes.insert(
-                        "source.paths",
-                        Value::Array(vec![link_path, Value::from(path.as_str())]),
-                    );
+            }
+            .to_owned(),
+            user: value("Service.User"),
+            wanted_by: value("Install.WantedBy"),
+            documentation: value("Unit.Documentation"),
+            after: value("Unit.After"),
+            requires: value("Unit.Requires"),
+            wants: value("Unit.Wants"),
+            environment_file: value("Service.EnvironmentFile"),
+            exec_stop: value("Service.ExecStop"),
+            alias: value("Install.Alias"),
+        };
+        for link in &mut links {
+            if link.found.record.name == unit {
+                let autostart = &mut link.found.record;
+                autostart.origin = path.clone();
+                autostart.target = Some(link.directory.clone());
+                autostart.description = service.description.clone();
+                autostart.exec_start = service.exec_start.clone();
+                if !link.found.origins.iter().any(|origin| origin.path == path) {
+                    link.found.origins.push(Origin::file(path.as_str()));
                 }
             }
         }
-        services.push(service_artifact(unit, attributes));
+        services.push(Found::new(service, vec![Origin::file(path)]));
     }
 
+    let mut autostart: Vec<_> = links.into_iter().map(|link| link.found).collect();
     for node in list_or_empty(volume, "etc/init.d")? {
         if node.deleted || !node.is_file() || node.name.starts_with('.') {
             continue;
         }
-        let head =
-            crate::evidence::text(volume, &format!("etc/init.d/{}", node.name), 1024 * 1024)?
-                .unwrap_or_default();
+        let script = format!("etc/init.d/{}", node.name);
+        let head = crate::evidence::text(volume, &script, 1024 * 1024)?.unwrap_or_default();
         let header = parse_init_script_header(&head);
         let default_start = header
             .default_start
             .filter(|runlevels| !runlevels.is_empty());
-        let mut attributes = Attributes::new();
-        attributes.insert("linux.source", format!("etc/init.d/{}", node.name));
-        attributes.insert_optional("linux.description", header.description);
-        attributes.insert(
-            "linux.enabled",
-            if default_start.is_some() {
-                "是"
-            } else {
-                "未知"
+        services.push(Found::new(
+            Service {
+                name: node.name.clone(),
+                unit: script.clone(),
+                description: header.description,
+                enabled: if default_start.is_some() {
+                    "是"
+                } else {
+                    "未知"
+                }
+                .to_owned(),
+                ..Service::default()
             },
-        );
-        services.push(service_artifact(node.name.clone(), attributes));
+            vec![Origin::file(script.as_str())],
+        ));
         if let Some(runlevels) = default_start {
-            let mut attributes = Attributes::new();
-            attributes.insert("linux.name", node.name.as_str());
-            attributes.insert("linux.source", format!("etc/init.d/{}", node.name));
-            attributes.insert("linux.runlevels", runlevels);
-            autostart.push(autostart_artifact(node.name, attributes));
+            autostart.push(Found::new(
+                Autostart {
+                    name: node.name.clone(),
+                    origin: script.clone(),
+                    runlevels: Some(runlevels),
+                    target: None,
+                    description: None,
+                    exec_start: None,
+                },
+                vec![Origin::file(script)],
+            ));
         }
     }
     Ok(Collected {
         services,
         autostart,
     })
-}
-
-fn service_artifact(name: String, attributes: Attributes) -> Artifact {
-    Artifact {
-        artifact_type: "linux.service".to_owned(),
-        title: format!("服务 {name}"),
-        value: Some(Value::from(name)),
-        attributes,
-    }
-}
-
-fn autostart_artifact(name: String, attributes: Attributes) -> Artifact {
-    Artifact {
-        artifact_type: "linux.autostart".to_owned(),
-        title: "开机启动项".to_owned(),
-        value: Some(Value::from(name)),
-        attributes,
-    }
 }
 
 #[cfg(test)]

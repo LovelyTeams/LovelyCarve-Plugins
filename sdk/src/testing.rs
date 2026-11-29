@@ -1,18 +1,19 @@
 //! Runs analyzers against local directories, without LovelyCarve
-//! (feature `testing`). The harness plays the host side of LPP v2 through
-//! the real C ABI entry point, so a test exercises exactly what the plugin
-//! library does in production, and every emitted record is validated
-//! against its schema.
+//! (feature `testing`). The harness plays the host side through the real
+//! C ABI entry point, so a test exercises exactly what the plugin library
+//! does in production: the descriptor is validated as the host validates
+//! it, the analyzer's declared inputs are resolved, and every emitted
+//! record must be of a type the analyzer declares and match its schema.
 //!
 //! ```ignore
 //! let run = Harness::new(plugin)
-//!     .run("base", Fixture::system("linux", "tests/fixtures/rootfs"))
+//!     .run("users", Fixture::system("linux", "tests/fixtures/rootfs"))
 //!     .expect("run");
 //! assert_eq!(run.count("linux.user"), 2);
 //! ```
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     ffi::c_void,
     fs,
     mem::MaybeUninit,
@@ -25,6 +26,7 @@ use rmpv::Value;
 
 use crate::{
     abi::{self, Buffer, Bytes, HostApiV1, PluginApiV1},
+    descriptor::Descriptor,
     glob::Glob,
     protocol::{
         self, method, EmitAck, EmitBatch, FileHandleId, FileInfo, FileRead, FileReadv, FindPage,
@@ -33,7 +35,7 @@ use crate::{
     },
     record::{Severity, SourceRef},
     schema::RecordSchema,
-    value, Error, Plugin, Result,
+    value, Error, PackageInfo, Plugin, Result,
 };
 
 /// What a test run looks at.
@@ -252,7 +254,9 @@ impl Harness {
             log: host_log,
         });
         let mut api = MaybeUninit::<PluginApiV1>::uninit();
-        let status = unsafe { crate::runtime::entry(&*table, api.as_mut_ptr(), constructor) };
+        let status = unsafe {
+            crate::runtime::entry(&*table, api.as_mut_ptr(), constructor, PackageInfo::TEST)
+        };
         assert_eq!(status, abi::STATUS_OK, "plugin entry point failed");
         let api = unsafe { api.assume_init() };
         let mut out = Buffer::empty();
@@ -267,7 +271,11 @@ impl Harness {
             Error::from_value(&described)
         );
         let hello: Hello = protocol::from_value(described).expect("plugin.hello");
+        if let Err(message) = hello.descriptor.validate() {
+            panic!("the plugin's descriptor is invalid: {message}");
+        }
         *lock(&host.schemas) = hello
+            .descriptor
             .records
             .iter()
             .map(|schema| (schema.record_type.clone(), schema.clone()))
@@ -285,12 +293,18 @@ impl Harness {
         &self.hello
     }
 
+    /// The plugin's descriptor, as the build writes it to `plugin.json`.
+    pub fn descriptor(&self) -> &Descriptor {
+        &self.hello.descriptor
+    }
+
     pub fn run(&self, analyzer: &str, fixture: Fixture) -> Result<TestRun> {
         self.run_with(analyzer, fixture, BTreeMap::new(), BTreeMap::new())
     }
 
-    /// Runs `analyzer` with options and profile facts. Declared inputs are
-    /// passed with [`Harness::run_with_inputs`].
+    /// Runs `analyzer` with options and profile facts. Its declared inputs
+    /// are resolved in the fixture as the host resolves them (under every
+    /// volume of an evidence fixture).
     pub fn run_with(
         &self,
         analyzer: &str,
@@ -298,11 +312,24 @@ impl Harness {
         options: BTreeMap<String, Value>,
         profile: BTreeMap<String, Value>,
     ) -> Result<TestRun> {
-        self.run_with_inputs(analyzer, fixture, &[], options, profile)
+        let declared = self
+            .descriptor()
+            .analyzer(analyzer)
+            .map(|analyzer| analyzer.inputs.clone())
+            .unwrap_or_default();
+        let patterns: Vec<String> = match fixture {
+            Fixture::Evidence(_) => declared
+                .iter()
+                .map(|pattern| format!("*/{pattern}"))
+                .collect(),
+            Fixture::System { .. } | Fixture::Files(_) => declared,
+        };
+        let patterns: Vec<&str> = patterns.iter().map(String::as_str).collect();
+        self.run_with_inputs(analyzer, fixture, &patterns, options, profile)
     }
 
     /// Runs `analyzer` with the files of a view fixture matching `inputs`
-    /// (the analyzer's declared input patterns).
+    /// instead of its declared input patterns.
     pub fn run_with_inputs(
         &self,
         analyzer: &str,
@@ -313,6 +340,11 @@ impl Harness {
     ) -> Result<TestRun> {
         let host = &self.host;
         *lock(&host.output) = TestRun::default();
+        *lock(&host.emits) = self
+            .descriptor()
+            .analyzer(analyzer)
+            .map(|analyzer| analyzer.emits.iter().cloned().collect())
+            .unwrap_or_default();
         let (target, files) = host.prepare(&fixture, inputs)?;
         let start = RunStart {
             run_id: "run-test".to_owned(),
@@ -363,6 +395,8 @@ struct ViewMount {
 #[derive(Default)]
 struct FixtureHost {
     schemas: Mutex<HashMap<String, RecordSchema>>,
+    /// The record types the running analyzer declares.
+    emits: Mutex<HashSet<String>>,
     mounts: Mutex<Vec<ViewMount>>,
     files: Mutex<HashMap<String, (PathBuf, FileInfo)>>,
     output: Mutex<TestRun>,
@@ -637,9 +671,16 @@ impl FixtureHost {
 
     fn emit(&self, batch: EmitBatch) -> Result<EmitAck> {
         let schemas = lock(&self.schemas);
+        let emits = lock(&self.emits);
         let mut output = lock(&self.output);
         let count = batch.records.len() as u64;
         for record in batch.records {
+            if !emits.contains(&record.record_type) {
+                return Err(Error::new(
+                    "UNDECLARED_RECORD_TYPE",
+                    record.record_type.clone(),
+                ));
+            }
             let schema = schemas
                 .get(&record.record_type)
                 .ok_or_else(|| Error::new("UNKNOWN_RECORD_TYPE", record.record_type.clone()))?;
@@ -838,7 +879,7 @@ unsafe extern "C" fn host_log(_context: *mut c_void, _level: u32, message: Bytes
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Record, Run};
+    use crate::{Analyzer, Record, Run};
 
     #[derive(Record)]
     #[record(
@@ -996,12 +1037,29 @@ mod tests {
 
     fn test_plugin() -> Plugin {
         Plugin::new("org.test.harness")
+            .name("测试")
             .icon(crate::icon::EXAMPLE_ICON)
-            .record::<User>()
-            .record::<History>()
-            .analyzer("users", users)
-            .analyzer("inputs", inputs)
-            .analyzer("undeclared", undeclared)
+            .analyzer(
+                Analyzer::new("users", users)
+                    .label("用户")
+                    .target("os.linux")
+                    .emits::<User>()
+                    .emits::<History>()
+                    .provides(["hostname"]),
+            )
+            .analyzer(
+                Analyzer::new("inputs", inputs)
+                    .label("输入")
+                    .target("evidence")
+                    .inputs(["**/*_can.asc"])
+                    .emits::<History>(),
+            )
+            .analyzer(
+                Analyzer::new("undeclared", undeclared)
+                    .label("未声明")
+                    .target("file")
+                    .emits::<User>(),
+            )
     }
 
     fn write(path: &Path, content: &str) {
@@ -1010,23 +1068,31 @@ mod tests {
     }
 
     #[test]
-    fn hello_describes_analyzers_and_record_schemas() {
+    fn the_descriptor_lists_analyzers_and_what_they_emit() {
         let harness = Harness::new(test_plugin);
-        let hello = harness.hello();
-        assert_eq!(hello.plugin, "org.test.harness");
-        assert_eq!(hello.analyzers, vec!["users", "inputs", "undeclared"]);
+        let descriptor = harness.descriptor();
+        assert_eq!(descriptor.id, "org.test.harness");
         assert_eq!(
-            hello
+            descriptor
+                .analyzers
+                .iter()
+                .map(|analyzer| (analyzer.id.as_str(), analyzer.emits.join(",")))
+                .collect::<Vec<_>>(),
+            vec![
+                ("users", "test.user,test.history,profile.fact".to_owned()),
+                ("inputs", "test.history".to_owned()),
+                ("undeclared", "test.user".to_owned()),
+            ]
+        );
+        assert_eq!(
+            descriptor
                 .records
                 .iter()
                 .map(|schema| schema.record_type.as_str())
                 .collect::<Vec<_>>(),
             vec!["profile.fact", "test.user", "test.history"]
         );
-        assert_eq!(
-            hello.schema_hash,
-            crate::schema::schema_hash(&hello.records)
-        );
+        assert_eq!(descriptor.hash, descriptor.compute_hash());
         assert_eq!(
             User::schema().fields[2].kind,
             crate::schema::FieldKind::Path
@@ -1125,13 +1191,7 @@ mod tests {
         write(&volume.path().join("data/log/other.txt"), "ignored");
         let harness = Harness::new(test_plugin);
         let run = harness
-            .run_with_inputs(
-                "inputs",
-                Fixture::evidence(&[("part:1", volume.path())]),
-                &["part:1/**/*_can.asc"],
-                BTreeMap::new(),
-                BTreeMap::new(),
-            )
+            .run("inputs", Fixture::evidence(&[("part:1", volume.path())]))
             .expect("run");
         assert_eq!(run.count("test.history"), 1);
         let record = &run.records[0];
@@ -1156,12 +1216,12 @@ mod tests {
     }
 
     #[test]
-    fn unregistered_record_types_fail_the_run() {
+    fn undeclared_record_types_fail_the_run() {
         let harness = Harness::new(test_plugin);
         let error = harness
             .run("undeclared", Fixture::files(&[]))
-            .expect_err("unregistered type");
-        assert_eq!(error.code, "UNKNOWN_RECORD_TYPE");
+            .expect_err("undeclared type");
+        assert_eq!(error.code, "UNDECLARED_RECORD_TYPE");
         let error = harness
             .run("missing", Fixture::files(&[]))
             .expect_err("unknown analyzer");

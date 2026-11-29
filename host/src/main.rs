@@ -10,13 +10,13 @@
 //! carries protocol frames only.
 //!
 //! `lc-plugin-host --describe --library <path>` prints the library's
-//! `plugin.hello` (analyzers and record schemas) as JSON instead; the
-//! plugin build writes it next to the manifest as `schema.json`.
+//! package descriptor as JSON instead, with `library` set to the library's
+//! name; the plugin build writes it next to the library as `plugin.json`.
 
 use std::{
     ffi::OsString,
     io::{self, BufWriter, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::ExitCode,
 };
 
@@ -46,8 +46,8 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let outcome = match mode {
-        Mode::Describe(_) => describe(entry),
+    let outcome = match &mode {
+        Mode::Describe(library) => describe(entry, library),
         Mode::Serve(_) => {
             let output = Box::new(BufWriter::with_capacity(64 * 1024, io::stdout()));
             bridge::serve(entry, io::stdin().lock(), output)
@@ -62,11 +62,30 @@ fn main() -> ExitCode {
     }
 }
 
-fn describe(entry: lovelycarve_plugin::abi::EntryFn) -> io::Result<()> {
+fn describe(entry: lovelycarve_plugin::abi::EntryFn, library: &Path) -> io::Result<()> {
     let hello = bridge::describe(entry).map_err(|error| io::Error::other(error.to_string()))?;
-    let json = serde_json::to_string_pretty(&hello).map_err(io::Error::other)?;
+    let mut descriptor = hello.descriptor;
+    descriptor.library = library_name(library);
+    descriptor
+        .validate()
+        .map_err(|message| io::Error::other(format!("invalid descriptor: {message}")))?;
+    let json = serde_json::to_string_pretty(&descriptor).map_err(io::Error::other)?;
     let mut stdout = io::stdout().lock();
     writeln!(stdout, "{json}")
+}
+
+/// The platform-neutral name of a library file: `linuxinfo` for
+/// `linuxinfo.dll`, `liblinuxinfo.so` and `liblinuxinfo.dylib`.
+fn library_name(library: &Path) -> String {
+    let stem = library
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if cfg!(windows) {
+        stem
+    } else {
+        stem.strip_prefix("lib").map(str::to_owned).unwrap_or(stem)
+    }
 }
 
 fn parse_arguments(arguments: impl Iterator<Item = OsString>) -> Result<Mode, &'static str> {
@@ -98,5 +117,19 @@ mod tests {
         );
         assert!(parse_arguments(arguments(&["a.dll"]).into_iter()).is_err());
         assert!(parse_arguments(arguments(&["--library", "a", "b"]).into_iter()).is_err());
+    }
+
+    #[test]
+    fn library_names_drop_the_platform_affixes() {
+        assert_eq!(library_name(Path::new("dir/linuxinfo.dll")), "linuxinfo");
+        let unix = library_name(Path::new("liblinuxinfo.so"));
+        assert_eq!(
+            unix,
+            if cfg!(windows) {
+                "liblinuxinfo"
+            } else {
+                "linuxinfo"
+            }
+        );
     }
 }

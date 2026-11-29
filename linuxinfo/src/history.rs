@@ -1,13 +1,29 @@
-//! Bash and Zsh histories, one artifact per logical command, with evidence timestamps only.
+//! Bash and Zsh histories, one record per logical command, with evidence timestamps only.
 use std::collections::BTreeSet;
 
-use lovelycarve_plugin::{Attributes, Error, Result, View};
+use lovelycarve_plugin::{Error, Result, View};
 
-use crate::{item::Artifact, text::rfc3339, users::parse_passwd};
+use crate::{
+    records::{present, timestamp, Found, Origin, ShellHistory},
+    text::rfc3339,
+    users::parse_passwd,
+};
 
-pub fn parse(text: &str, user: &str, shell: &str, source: &str) -> Vec<Artifact> {
+pub fn parse(text: &str, user: &str, shell: &str, source: &str) -> Vec<Found<ShellHistory>> {
+    let record = |command: &str, time: Option<String>, line: usize| {
+        Found::new(
+            ShellHistory {
+                user: present(user),
+                shell: shell.to_owned(),
+                command: present(command),
+                time: timestamp(time.as_deref()),
+                line: line as u64,
+            },
+            vec![Origin::line(source, line as u64)],
+        )
+    };
     let mut records = Vec::new();
-    let mut timestamp = None;
+    let mut time = None;
     let mut command = String::new();
     let mut first_line = 0;
     for (index, line) in text.lines().enumerate() {
@@ -17,7 +33,7 @@ pub fn parse(text: &str, user: &str, shell: &str, source: &str) -> Vec<Artifact>
                 && line.starts_with('#')
                 && line[1..].bytes().all(|byte| byte.is_ascii_digit())
             {
-                timestamp = line[1..].parse::<i64>().ok().and_then(rfc3339);
+                time = line[1..].parse::<i64>().ok().and_then(rfc3339);
                 continue;
             }
         }
@@ -26,7 +42,7 @@ pub fn parse(text: &str, user: &str, shell: &str, source: &str) -> Vec<Artifact>
                 .strip_prefix(": ")
                 .and_then(|rest| rest.split_once(';'))
             {
-                timestamp = header
+                time = header
                     .split_once(':')
                     .and_then(|(seconds, _)| seconds.parse::<i64>().ok())
                     .and_then(rfc3339);
@@ -44,58 +60,23 @@ pub fn parse(text: &str, user: &str, shell: &str, source: &str) -> Vec<Artifact>
             continue;
         }
         if !command.is_empty() {
-            let mut attributes: Attributes = [
-                ("linux.user", user),
-                ("linux.shell", shell),
-                ("linux.command", command.as_str()),
-                ("linux.source", source),
-            ]
-            .into_iter()
-            .collect();
-            attributes.insert("linux.line", first_line as u64);
-            attributes.insert_optional("linux.time", timestamp.take());
-            records.push(Artifact {
-                artifact_type: "linux.shellhistory".into(),
-                title: command.clone(),
-                value: Some(command.clone().into()),
-                attributes,
-            });
+            records.push(record(&command, time.take(), first_line));
         }
         command.clear();
     }
     if !command.is_empty() {
-        let mut attributes: Attributes = [
-            ("linux.user", user),
-            ("linux.shell", shell),
-            ("linux.command", command.as_str()),
-            ("linux.source", source),
-        ]
-        .into_iter()
-        .collect();
-        attributes.insert("linux.line", first_line as u64);
-        attributes.insert_optional("linux.time", timestamp);
-        records.push(Artifact {
-            artifact_type: "linux.shellhistory".into(),
-            title: command.clone(),
-            value: Some(command.into()),
-            attributes,
-        });
+        records.push(record(&command, time, first_line));
     }
     records
 }
 
-pub fn collect(volume: &View) -> Result<Vec<Artifact>> {
+pub fn collect(volume: &View) -> Result<Vec<Found<ShellHistory>>> {
     let mut homes = BTreeSet::from([("root".to_owned(), "root".to_owned())]);
     for user in
         parse_passwd(crate::evidence::text(volume, "etc/passwd", 8 * 1024 * 1024)?.as_deref())
     {
-        if let (Some(name), Some(home)) = (
-            user.get("linux.username").and_then(|value| value.as_str()),
-            user.get("linux.home").and_then(|value| value.as_str()),
-        ) {
-            if home != "/" && home != "/nonexistent" {
-                homes.insert((name.to_owned(), home.trim_start_matches('/').to_owned()));
-            }
+        if user.home != "/" && user.home != "/nonexistent" {
+            homes.insert((user.name, user.home.trim_start_matches('/').to_owned()));
         }
     }
     let mut records = Vec::new();
@@ -122,7 +103,6 @@ pub fn collect(volume: &View) -> Result<Vec<Artifact>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lovelycarve_plugin::Value;
 
     #[test]
     fn extended_zsh_and_bash_timestamps_and_multiline_commands() {
@@ -135,15 +115,15 @@ mod tests {
         assert_eq!(
             records
                 .iter()
-                .map(|record| record.title.as_str())
+                .map(|found| found.record.command.as_deref().unwrap_or_default())
                 .collect::<Vec<_>>(),
             ["printf hello\nworld", "plain command"]
         );
         assert_eq!(
-            records[0].attributes.get("linux.time"),
-            Some(&Value::from("2023-11-14T22:13:20+00:00"))
+            records[0].record.time.as_ref().map(|time| time.as_str()),
+            Some("2023-11-14T22:13:20+00:00")
         );
-        assert_eq!(records[1].attributes.get("linux.time"), Some(&Value::Nil));
+        assert_eq!(records[1].record.time, None);
         let records = parse(
             "#1700000000\nls\n# comment\n",
             "root",
@@ -153,9 +133,16 @@ mod tests {
         assert_eq!(
             records
                 .iter()
-                .map(|record| record.title.as_str())
+                .map(|found| (
+                    found.record.command.as_deref().unwrap_or_default(),
+                    found.record.line
+                ))
                 .collect::<Vec<_>>(),
-            ["ls", "# comment"]
+            [("ls", 2), ("# comment", 3)]
+        );
+        assert_eq!(
+            records[0].origins,
+            vec![Origin::line("root/.bash_history", 2)]
         );
     }
 }
