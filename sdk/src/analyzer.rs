@@ -63,6 +63,7 @@ impl Analyzer {
                 emits: Vec::new(),
                 provides: Vec::new(),
                 requires: Vec::new(),
+                reads: Vec::new(),
                 inputs: Vec::new(),
                 extensions: Vec::new(),
                 mime_types: Vec::new(),
@@ -141,6 +142,14 @@ impl Analyzer {
             self.descriptor.emits.push(PROFILE_FACT.to_owned());
             self.schemas.push(profile_fact_schema());
         }
+        self
+    }
+
+    /// Reads the records of other analyzers ([`crate::reads`]): the host
+    /// runs their producers first when they have not run on the target yet,
+    /// and [`Run::read`] serves the records.
+    pub fn reads(mut self, reads: crate::reads::Reads) -> Self {
+        self.descriptor.reads.push(reads.into_descriptor());
         self
     }
 

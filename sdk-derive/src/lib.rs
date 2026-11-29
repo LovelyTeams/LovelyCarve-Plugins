@@ -35,7 +35,12 @@
 //! `messages(body = "content", time = "time", sender = "number", outgoing =
 //! "sent")` shows the records as a conversation, and
 //! `properties(value = "value", label = "name", secondary = "key")` as a
-//! vertical list of properties.
+//! vertical list of properties. `media(field = "attachment", caption =
+//! "title")` names the `file` or `blob` field shown as the record's image,
+//! sound or video. A trait maps its roles to fields: `account(id = "wxid",
+//! name = "nickname")`, `contact(…)`, `location(…)`, `web_visit(…)` and
+//! `call(…)` (see `lovelycarve_plugin::schema::traits`). A `ref` field names
+//! the record type it points to with `references = "chat.session"`.
 
 use proc_macro::TokenStream;
 use proc_macro2::{Span, TokenStream as TokenStream2};
@@ -51,6 +56,149 @@ pub fn derive_record(input: TokenStream) -> TokenStream {
     }
 }
 
+/// `#[derive(Reads)]`: a record type (or trait) an analyzer reads from
+/// other analyzers.
+///
+/// ```ignore
+/// #[derive(lovelycarve_plugin::Reads)]
+/// #[reads(type = "wechat.key")]
+/// struct Key {
+///     wxid: String,
+///     #[read(kind = "hash")]
+///     key: String,
+///     uin: Option<u64>,
+/// }
+/// ```
+///
+/// `#[reads(trait = "account")]` reads every record type implementing the
+/// trait, its fields named by role. The kind follows the Rust type as for
+/// `#[derive(Record)]`; `kind = "…"` names another kind of the same
+/// representation, `rename = "…"` another field id. A field read as `text`
+/// accepts text, path, hash, ip, enum and url values.
+#[proc_macro_derive(Reads, attributes(reads, read))]
+pub fn derive_reads(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    match expand_reads(&input) {
+        Ok(tokens) => tokens.into(),
+        Err(error) => error.to_compile_error().into(),
+    }
+}
+
+fn expand_reads(input: &DeriveInput) -> syn::Result<TokenStream2> {
+    let name = &input.ident;
+    let mut source = None;
+    for attribute in input
+        .attrs
+        .iter()
+        .filter(|attribute| attribute.path().is_ident("reads"))
+    {
+        attribute.parse_nested_meta(|meta| {
+            let value = meta.value()?.parse::<LitStr>()?.value();
+            if meta.path.is_ident("type") {
+                validate_record_type(&value, meta.path.span())?;
+                source = Some(value);
+            } else if meta.path.is_ident("trait") {
+                validate_identifier(&value, meta.path.span(), "trait")?;
+                source = Some(format!("@{value}"));
+            } else {
+                return Err(meta.error("expected type = \"…\" or trait = \"…\""));
+            }
+            Ok(())
+        })?;
+    }
+    let source = source.ok_or_else(|| {
+        syn::Error::new_spanned(
+            name,
+            "#[reads(type = \"namespace.type\")] or #[reads(trait = \"…\")] is required",
+        )
+    })?;
+    let Data::Struct(data) = &input.data else {
+        return Err(syn::Error::new_spanned(
+            name,
+            "#[derive(Reads)] supports structs with named fields only",
+        ));
+    };
+    let Fields::Named(fields) = &data.fields else {
+        return Err(syn::Error::new_spanned(
+            name,
+            "#[derive(Reads)] supports structs with named fields only",
+        ));
+    };
+    let mut declared = Vec::new();
+    let mut taken = Vec::new();
+    for field in &fields.named {
+        let ident = field
+            .ident
+            .as_ref()
+            .ok_or_else(|| syn::Error::new_spanned(field, "read fields must be named"))?;
+        let mut rename = None;
+        let mut kind = None;
+        for attribute in field
+            .attrs
+            .iter()
+            .filter(|attribute| attribute.path().is_ident("read"))
+        {
+            attribute.parse_nested_meta(|meta| {
+                let value = meta.value()?.parse::<LitStr>()?.value();
+                if meta.path.is_ident("rename") {
+                    rename = Some(value);
+                } else if meta.path.is_ident("kind") {
+                    kind = Some(value);
+                } else {
+                    return Err(meta.error("expected rename or kind"));
+                }
+                Ok(())
+            })?;
+        }
+        let id = rename.unwrap_or_else(|| ident.to_string().trim_start_matches("r#").to_owned());
+        validate_identifier(&id, ident.span(), "field id")?;
+        let ty = &field.ty;
+        let kind = match kind {
+            Some(kind) => {
+                let variant = KINDS
+                    .iter()
+                    .find(|(name, _)| *name == kind)
+                    .map(|(_, variant)| *variant)
+                    .ok_or_else(|| {
+                        syn::Error::new(ident.span(), format!("unknown field kind {kind:?}"))
+                    })?;
+                let variant = syn::Ident::new(variant, Span::call_site());
+                quote! { ::lovelycarve_plugin::schema::FieldKind::#variant }
+            }
+            None => quote! { <#ty as ::lovelycarve_plugin::ReadValue>::KIND },
+        };
+        declared.push(quote! {
+            ::lovelycarve_plugin::descriptor::ReadField {
+                id: ::std::string::String::from(#id),
+                kind: #kind,
+            }
+        });
+        taken.push(quote! { #ident: values.take(#id)? });
+    }
+    if declared.is_empty() {
+        return Err(syn::Error::new_spanned(
+            name,
+            "a read needs at least one field",
+        ));
+    }
+    let (impl_generics, type_generics, where_clause) = input.generics.split_for_impl();
+    Ok(quote! {
+        impl #impl_generics ::lovelycarve_plugin::ReadRecord for #name #type_generics #where_clause {
+            const SOURCE: &'static str = #source;
+
+            fn fields() -> ::std::vec::Vec<::lovelycarve_plugin::descriptor::ReadField> {
+                ::std::vec![#(#declared),*]
+            }
+
+            fn from_values(
+                values: &mut ::lovelycarve_plugin::reads::ReadValues,
+            ) -> ::lovelycarve_plugin::Result<Self> {
+                ::std::result::Result::Ok(Self { #(#taken),* })
+            }
+        }
+    })
+}
+
 struct RecordAttributes {
     id: String,
     label: Option<String>,
@@ -61,7 +209,16 @@ struct RecordAttributes {
     deleted: Option<String>,
     messages: Option<MessageAttributes>,
     properties: Option<PropertyAttributes>,
+    /// `media(field = "…", caption = "…")`.
+    media: Option<(String, Option<String>)>,
+    /// `account(id = "…", name = "…")` and the other traits: name, then
+    /// (role, field) pairs.
+    traits: Vec<(String, Vec<(String, String)>)>,
 }
+
+/// Traits declared as `#[record(<trait>(<role> = "<field>", …))]`; the
+/// message trait is `messages(…)`.
+const TRAITS: &[&str] = &["account", "contact", "location", "web_visit", "call"];
 
 /// `messages(body = "…", time = "…", sender = "…", outgoing = "…")`.
 #[derive(Default)]
@@ -89,10 +246,16 @@ struct FieldAttributes {
     hidden: bool,
     timeline: Option<String>,
     choices: Vec<(String, String)>,
+    references: Option<String>,
     skip: bool,
 }
 
 const KINDS: &[(&str, &str)] = &[
+    ("ref", "Ref"),
+    ("file", "File"),
+    ("blob", "Blob"),
+    ("geo", "Geo"),
+    ("url", "Url"),
     ("text", "Text"),
     ("int", "Int"),
     ("float", "Float"),
@@ -180,6 +343,10 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
         }
         for (choice, choice_label) in &attributes.choices {
             modifiers.push(quote! { .choice(#choice, #choice_label) });
+        }
+        if let Some(target) = &attributes.references {
+            validate_record_type(target, ident.span())?;
+            modifiers.push(quote! { .references(#target) });
         }
         field_schemas.push(quote! {
             .field(::lovelycarve_plugin::schema::FieldSchema::new(#id, #label, #kind) #(#modifiers)*)
@@ -275,6 +442,31 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
         }
         None => None,
     };
+    let media = match &record.media {
+        Some((field, caption)) => {
+            known("media field", field)?;
+            let caption = match caption {
+                Some(caption) => {
+                    known("media caption", caption)?;
+                    Some(quote! { .caption(#caption) })
+                }
+                None => None,
+            };
+            Some(quote! {
+                .media(::lovelycarve_plugin::schema::MediaLayout::new(#field) #caption)
+            })
+        }
+        None => None,
+    };
+    let mut traits = Vec::new();
+    for (trait_name, roles) in &record.traits {
+        let mut pairs = Vec::new();
+        for (role, field) in roles {
+            known(&format!("{trait_name} {role}"), field)?;
+            pairs.push(quote! { (#role, #field) });
+        }
+        traits.push(quote! { .implements(#trait_name, [#(#pairs),*]) });
+    }
     let (impl_generics, type_generics, where_clause) = input.generics.split_for_impl();
     Ok(quote! {
         impl #impl_generics ::lovelycarve_plugin::Record for #name #type_generics #where_clause {
@@ -290,6 +482,8 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                     #messages
                     #(#field_schemas)*
                     #properties
+                    #media
+                    #(#traits)*
             }
 
             fn values(&self) -> ::std::vec::Vec<::lovelycarve_plugin::Value> {
@@ -309,6 +503,8 @@ fn record_attributes(input: &DeriveInput) -> syn::Result<RecordAttributes> {
     let mut deleted = None;
     let mut messages = None;
     let mut properties = None;
+    let mut media = None;
+    let mut traits: Vec<(String, Vec<(String, String)>)> = Vec::new();
     for attribute in input
         .attrs
         .iter()
@@ -368,10 +564,46 @@ fn record_attributes(input: &DeriveInput) -> syn::Result<RecordAttributes> {
                     Ok(())
                 })?;
                 properties = Some(layout);
+            } else if meta.path.is_ident("media") {
+                let mut field = None;
+                let mut caption = None;
+                meta.parse_nested_meta(|role| {
+                    let value =
+                        || -> syn::Result<String> { Ok(role.value()?.parse::<LitStr>()?.value()) };
+                    if role.path.is_ident("field") {
+                        field = Some(value()?);
+                    } else if role.path.is_ident("caption") {
+                        caption = Some(value()?);
+                    } else {
+                        return Err(role.error("expected field or caption"));
+                    }
+                    Ok(())
+                })?;
+                let field =
+                    field.ok_or_else(|| meta.error("media(…) needs field = \"<field>\""))?;
+                media = Some((field, caption));
+            } else if let Some(name) = TRAITS.iter().find(|name| meta.path.is_ident(name)) {
+                if traits.iter().any(|(declared, _)| declared == name) {
+                    return Err(meta.error(format!("trait {name} is declared twice")));
+                }
+                let mut roles = Vec::new();
+                meta.parse_nested_meta(|role| {
+                    let field = role.value()?.parse::<LitStr>()?.value();
+                    let role = role
+                        .path
+                        .get_ident()
+                        .ok_or_else(|| role.error("expected <role> = \"<field>\""))?
+                        .to_string();
+                    roles.push((role, field));
+                    Ok(())
+                })?;
+                traits.push(((*name).to_owned(), roles));
             } else {
-                return Err(meta.error(
-                    "expected id, label, title, category, icon, group, deleted, messages or properties",
-                ));
+                return Err(meta.error(format!(
+                    "expected id, label, title, category, icon, group, deleted, messages, \
+                     properties, media or a trait ({})",
+                    TRAITS.join(", ")
+                )));
             }
             Ok(())
         })?;
@@ -393,6 +625,8 @@ fn record_attributes(input: &DeriveInput) -> syn::Result<RecordAttributes> {
         deleted,
         messages,
         properties,
+        media,
+        traits,
     })
 }
 
@@ -432,6 +666,8 @@ fn field_attributes(field: &syn::Field) -> syn::Result<FieldAttributes> {
                 attributes.timeline = Some(value()?);
             } else if meta.path.is_ident("choices") {
                 attributes.choices = parse_choices(&value()?, meta.path.span())?;
+            } else if meta.path.is_ident("references") {
+                attributes.references = Some(value()?);
             } else if meta.path.is_ident("key") {
                 attributes.key = true;
             } else if meta.path.is_ident("hidden") {
@@ -440,7 +676,7 @@ fn field_attributes(field: &syn::Field) -> syn::Result<FieldAttributes> {
                 attributes.skip = true;
             } else {
                 return Err(meta.error(
-                    "expected rename, label, kind, timeline, choices, key, hidden or skip",
+                    "expected rename, label, kind, timeline, choices, references, key, hidden or skip",
                 ));
             }
             Ok(())

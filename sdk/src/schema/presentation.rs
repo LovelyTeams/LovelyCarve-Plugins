@@ -100,16 +100,71 @@ pub(super) fn validate_group(fields: &[FieldSchema], id: &str) -> Result<(), Str
         | FieldKind::Int
         | FieldKind::Path
         | FieldKind::Ip
-        | FieldKind::Hash => Ok(()),
+        | FieldKind::Hash
+        | FieldKind::Url => Ok(()),
         FieldKind::Float
         | FieldKind::Timestamp
         | FieldKind::Size
         | FieldKind::Duration
         | FieldKind::List
-        | FieldKind::Json => Err(format!(
-            "group field {id} is {}; group by a text, enum, bool, int, path, ip or hash field",
+        | FieldKind::Json
+        | FieldKind::Ref
+        | FieldKind::File
+        | FieldKind::Blob
+        | FieldKind::Geo => Err(format!(
+            "group field {id} is {}; group by a text, enum, bool, int, path, ip, hash or url field",
             field.kind.as_str()
         )),
+    }
+}
+
+/// The record's media: a `file` or `blob` field shown as an image, a sound
+/// or a video (thumbnails in the table, a viewer or player in the details,
+/// attachments in a conversation), with an optional caption field.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct MediaLayout {
+    pub field: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+}
+
+impl MediaLayout {
+    pub fn new(field: impl Into<String>) -> Self {
+        Self {
+            field: field.into(),
+            caption: None,
+        }
+    }
+
+    pub fn caption(mut self, field: impl Into<String>) -> Self {
+        self.caption = Some(field.into());
+        self
+    }
+
+    pub(super) fn validate(&self, fields: &[FieldSchema]) -> Result<(), String> {
+        let media = fields
+            .iter()
+            .find(|field| field.id == self.field)
+            .ok_or_else(|| format!("media references unknown field {}", self.field))?;
+        if !matches!(media.kind, FieldKind::File | FieldKind::Blob) {
+            return Err(format!("media field {} must be file or blob", self.field));
+        }
+        if let Some(caption) = &self.caption {
+            let field = fields
+                .iter()
+                .find(|field| &field.id == caption)
+                .ok_or_else(|| format!("media caption references unknown field {caption}"))?;
+            if !matches!(
+                field.kind,
+                FieldKind::Text | FieldKind::Path | FieldKind::Enum | FieldKind::Url
+            ) || field.id == self.field
+            {
+                return Err(format!(
+                    "media caption field {caption} must be another text field"
+                ));
+            }
+        }
+        Ok(())
     }
 }
 

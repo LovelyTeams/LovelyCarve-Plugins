@@ -1,14 +1,13 @@
-//! 软件信息: dpkg `status` paragraphs and the RPM `rpmdb.sqlite` database.
+//! 软件信息: dpkg `status` paragraphs and the RPM `rpmdb.sqlite` database,
+//! read through the host's SQLite service (`sqlite@1`, with its `-wal`).
 
-use std::{collections::HashMap, io::Write as _};
+use std::collections::HashMap;
 
-use lovelycarve_plugin::{text::split_lines, Error, LogLevel, Result, View};
-use rusqlite::{Connection, OpenFlags};
+use lovelycarve_plugin::{text::split_lines, LogLevel, Result, View};
 
 use crate::{
     records::{present, present_optional, timestamp, Found, Origin, Software},
     text::{clean_optional, rfc3339, strip},
-    BINARY_DB_CAP,
 };
 
 const RPM_DATABASE: &str = "var/lib/rpm/rpmdb.sqlite";
@@ -155,40 +154,8 @@ fn be_u32(bytes: &[u8], offset: usize) -> Option<u32> {
     Some(u32::from_be_bytes([field[0], field[1], field[2], field[3]]))
 }
 
-/// The packages of an `rpmdb.sqlite` image.
-pub fn parse_rpm_sqlite(data: &[u8]) -> Result<Vec<Software>> {
-    let scratch = tempfile::Builder::new()
-        .prefix("lc-rpm-")
-        .tempdir()
-        .map_err(|error| Error::plugin(format!("temporary directory: {error}")))?;
-    let path = scratch.path().join("rpmdb.sqlite");
-    std::fs::File::create_new(&path)
-        .and_then(|mut file| {
-            // Only the main database file is available: read it in
-            // rollback-journal mode instead of looking for WAL files.
-            match data.get(18..20) {
-                Some([2, 2]) => {
-                    file.write_all(&data[..18])?;
-                    file.write_all(&[1, 1])?;
-                    file.write_all(&data[20..])
-                }
-                _ => file.write_all(data),
-            }
-        })
-        .map_err(|error| Error::plugin(format!("rpmdb copy: {error}")))?;
-    let connection = Connection::open_with_flags(
-        &path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .map_err(sqlite_error)?;
-    let mut statement = connection
-        .prepare("SELECT blob FROM Packages")
-        .map_err(sqlite_error)?;
-    let blobs = statement
-        .query_map([], |row| row.get::<_, Vec<u8>>(0))
-        .map_err(sqlite_error)?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(sqlite_error)?;
+/// The packages of the RPM database's `Packages` header blobs.
+pub fn parse_rpm_blobs(blobs: impl IntoIterator<Item = Vec<u8>>) -> Vec<Software> {
     let mut packages = Vec::new();
     for blob in blobs {
         let Some(values) = parse_rpm_header(&blob) else {
@@ -219,11 +186,19 @@ pub fn parse_rpm_sqlite(data: &[u8]) -> Result<Vec<Software>> {
             manager: "rpm".to_owned(),
         });
     }
-    Ok(packages)
+    packages
 }
 
-fn sqlite_error(error: rusqlite::Error) -> Error {
-    Error::plugin(format!("rpmdb.sqlite: {error}"))
+/// The packages of `rpmdb.sqlite`, when the system has one.
+fn rpm_packages(volume: &View) -> Result<Vec<Software>> {
+    let Some(database) = volume.sqlite(RPM_DATABASE)? else {
+        return Ok(Vec::new());
+    };
+    let mut blobs = Vec::new();
+    for row in database.query("SELECT blob FROM Packages", ())? {
+        blobs.push(row?.get::<Vec<u8>>(0)?);
+    }
+    Ok(parse_rpm_blobs(blobs))
 }
 
 pub fn collect(volume: &View) -> Result<Vec<Found<Software>>> {
@@ -235,22 +210,22 @@ pub fn collect(volume: &View) -> Result<Vec<Found<Software>>> {
             vec![Origin::file("var/lib/dpkg/status")],
         ));
     }
-    if let Some(node) = volume.stat(RPM_DATABASE)? {
-        if node.is_file() {
-            let data =
-                crate::evidence::read(volume, RPM_DATABASE, BINARY_DB_CAP)?.unwrap_or_default();
-            // A broken RPM database must not hide the dpkg packages.
-            match parse_rpm_sqlite(&data) {
-                Ok(packages) => found.extend(
-                    packages
-                        .into_iter()
-                        .map(|package| Found::new(package, vec![Origin::file(RPM_DATABASE)])),
-                ),
-                Err(error) => volume.context().log(
-                    LogLevel::Warn,
-                    &format!("rpmdb.sqlite parse failed: {error}"),
-                ),
-            }
+    if volume
+        .stat(RPM_DATABASE)?
+        .is_some_and(|node| node.is_file())
+    {
+        // A broken RPM database must not hide the dpkg packages.
+        match rpm_packages(volume) {
+            Ok(packages) => found.extend(
+                packages
+                    .into_iter()
+                    .map(|package| Found::new(package, vec![Origin::file(RPM_DATABASE)])),
+            ),
+            Err(error) if error.code == "CANCELLED" => return Err(error),
+            Err(error) => volume.context().log(
+                LogLevel::Warn,
+                &format!("rpmdb.sqlite parse failed: {error}"),
+            ),
         }
     }
     Ok(found)
@@ -332,29 +307,40 @@ mod tests {
         assert_eq!(parse_rpm_header(&padded), None);
     }
 
+    /// rpm keeps its database in WAL mode; a package only the `-wal` holds
+    /// comes through the SQLite service too.
     #[test]
-    fn rpm_sqlite_packages_table() {
+    fn rpm_packages_come_from_the_sqlite_service_with_the_wal() {
+        use lovelycarve_plugin::testing::{Fixture, Harness};
+
         let (entries, data) = sample();
         let blob = header(&entries, &data);
-        let scratch = tempfile::tempdir().expect("tempdir");
-        let path = scratch.path().join("rpmdb.sqlite");
-        let connection = Connection::open(&path).expect("database");
+        let root = tempfile::tempdir().expect("root");
+        let directory = root.path().join("var/lib/rpm");
+        std::fs::create_dir_all(&directory).expect("rpm directory");
+        let connection =
+            rusqlite::Connection::open(directory.join("rpmdb.sqlite")).expect("database");
         connection
             .execute_batch(
-                "CREATE TABLE Packages (hnum INTEGER PRIMARY KEY AUTOINCREMENT, blob BLOB NOT NULL);",
+                "PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;
+                 CREATE TABLE Packages (hnum INTEGER PRIMARY KEY AUTOINCREMENT, blob BLOB NOT NULL);
+                 PRAGMA wal_checkpoint(TRUNCATE);",
             )
             .expect("schema");
         connection
             .execute("INSERT INTO Packages (blob) VALUES (?1)", [&blob])
-            .expect("row");
+            .expect("row in the wal");
+        // Closing would checkpoint the row into the database file.
+        let run = Harness::new(crate::plugin)
+            .run("software", Fixture::system("linux", root.path()))
+            .expect("software");
         drop(connection);
-        let mut database = std::fs::read(&path).expect("read");
-        // A WAL-mode header (as rpm writes it) must still be readable.
-        database[18] = 2;
-        database[19] = 2;
-        let packages = parse_rpm_sqlite(&database).expect("parse");
-        assert_eq!(packages.len(), 1);
-        assert_eq!(packages[0].size, Some(2_345_678));
-        assert_eq!(packages[0].manager, "rpm");
+        let packages: Vec<_> = run
+            .of_type("linux.software")
+            .into_iter()
+            .filter(|record| record.text("manager") == Some("rpm"))
+            .map(|record| (record.text("name"), record.int("size")))
+            .collect();
+        assert_eq!(packages, vec![(Some("zsh"), Some(2_345_678))]);
     }
 }

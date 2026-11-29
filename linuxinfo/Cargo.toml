@@ -13,8 +13,6 @@ crate-type = ["cdylib"]
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["alloc", "std"] }
 lovelycarve-plugin = { path = "../sdk" }
-rusqlite = { version = "0.40", features = ["bundled"] }
-tempfile = "3"
 quick-xml = "0.37.5"
 flate2 = "1"
 
@@ -23,6 +21,9 @@ flate2 = "1"
 # `cargo insta review` or rerun with INSTA_UPDATE=always.
 insta = { version = "1", default-features = false }
 lovelycarve-plugin = { path = "../sdk", features = ["testing"] }
+# Fixture databases for the SQLite service the harness serves.
+rusqlite = { version = "0.40", features = ["bundled"] }
+tempfile = "3"
 
 [lints.rust]
 # MSVC link.exe reports the import library it creates for every DLL.

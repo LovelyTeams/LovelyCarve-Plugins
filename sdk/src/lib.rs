@@ -66,6 +66,7 @@ pub mod bridge;
 pub mod descriptor;
 pub mod detector;
 mod error;
+mod fields;
 mod file;
 mod filesystem;
 pub mod glob;
@@ -75,10 +76,12 @@ pub mod icon;
 pub mod loader;
 mod plugin;
 pub mod protocol;
+pub mod reads;
 pub mod record;
 mod run;
 pub mod runtime;
 pub mod schema;
+pub mod services;
 mod source;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -91,6 +94,7 @@ pub use analyzer::{Analyze, Analyzer, AnalyzerOption};
 pub use descriptor::{OptionValue, Permission};
 pub use detector::Detector;
 pub use error::{Error, Result};
+pub use fields::{Blob, FileLocation, Geo, RecordRef, Url};
 pub use file::{FileReader, FileRef, MaterializedFile};
 pub use filesystem::{
     Attributes, FileSystemParser, FsNode, FsStat, NodeKind as FsNodeKind, NodePage, Probe,
@@ -98,12 +102,16 @@ pub use filesystem::{
 };
 pub use host::{Context, LogLevel};
 #[cfg(feature = "derive")]
-pub use lovelycarve_plugin_derive::Record;
+pub use lovelycarve_plugin_derive::{Reads, Record};
 pub use plugin::{PackageInfo, Plugin, SDK_VERSION};
 pub use protocol::{MountInfo, SystemInfo, TargetInfo, Timestamps};
+pub use reads::{BlobInfo, ReadRecord, ReadValue, Reads, Upstream, UpstreamRecords};
 pub use record::{DynamicRecord, FieldType, Json, Record, Severity, SourceRef, Timestamp};
 pub use rmpv::Value;
 pub use run::{Emit, Options, Profile, Run};
-pub use schema::{FieldKind, FieldSchema, MessageLayout, PropertyLayout, RecordSchema};
+pub use schema::{
+    FieldKind, FieldSchema, MediaLayout, MessageLayout, PropertyLayout, RecordSchema,
+};
+pub use services::{FromSqlValue, Params, Plist, Registry, Sqlite, SqliteRow, TextReader};
 pub use source::{Source, MAX_HOST_READ};
 pub use view::{Node, NodeKind, View};

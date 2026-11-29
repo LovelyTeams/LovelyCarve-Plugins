@@ -5,7 +5,9 @@ use std::{
 
 use crate::{
     analyzer::Analyzer,
-    descriptor::{Descriptor, FilesystemDescriptor, Permission, Requirements, FORMAT},
+    descriptor::{
+        Descriptor, FilesystemDescriptor, Permission, PluginRequirement, Requirements, FORMAT,
+    },
     detector::Detector,
     record::{profile_fact_schema, Record},
     schema::RecordSchema,
@@ -44,6 +46,7 @@ pub struct Plugin {
     memory: Option<String>,
     permissions: Vec<Permission>,
     requires_host: Option<String>,
+    services: Vec<String>,
     pub(crate) icon: String,
     pub(crate) records: Vec<RecordSchema>,
     pub(crate) analyzers: Vec<Analyzer>,
@@ -64,6 +67,7 @@ impl Plugin {
             memory: None,
             permissions: Vec::new(),
             requires_host: None,
+            services: Vec::new(),
             icon: String::new(),
             records: vec![profile_fact_schema()],
             analyzers: Vec::new(),
@@ -110,6 +114,16 @@ impl Plugin {
     /// plugin that needs something a newer release added.
     pub fn requires_host(mut self, requirement: impl Into<String>) -> Self {
         self.requires_host = Some(requirement.into());
+        self
+    }
+
+    /// Declares a host service the plugin calls (`sqlite@1`, `text@1`,
+    /// `plist@1`, `registry@1`); the host serves only the declared ones.
+    pub fn uses(mut self, service: impl Into<String>) -> Self {
+        let service = service.into();
+        if !self.services.contains(&service) {
+            self.services.push(service);
+        }
         self
     }
 
@@ -180,6 +194,8 @@ impl Plugin {
             sdk: SDK_VERSION.to_owned(),
             requires: Requirements {
                 host: self.requires_host.clone(),
+                plugins: self.required_plugins(),
+                services: self.services.clone(),
             },
             library: String::new(),
             memory: self.memory.clone(),
@@ -210,6 +226,28 @@ impl Plugin {
         descriptor
     }
 
+    /// The packages the analyzers' reads name as providers, each once;
+    /// requirements of one package from several reads are joined.
+    fn required_plugins(&self) -> Vec<PluginRequirement> {
+        let mut required: Vec<PluginRequirement> = Vec::new();
+        for provider in self
+            .analyzers
+            .iter()
+            .flat_map(|analyzer| &analyzer.descriptor.reads)
+            .filter_map(|read| read.provided_by.as_ref())
+            .filter(|provider| provider.id != self.id)
+        {
+            match required.iter_mut().find(|known| known.id == provider.id) {
+                Some(known) if known.version != provider.version => {
+                    known.version = format!("{}, {}", known.version, provider.version);
+                }
+                Some(_) => {}
+                None => required.push(provider.clone()),
+            }
+        }
+        required
+    }
+
     /// Checks the descriptor ([`Descriptor::validate`]) and what only the
     /// builder sees (a record type registered twice with different
     /// schemas); a plugin that fails is refused at the handshake.
@@ -229,6 +267,26 @@ impl Plugin {
                 .map(|schema| (schema.record_type.clone(), schema.clone()))
                 .collect(),
         )
+    }
+
+    /// The sources each analyzer reads, by analyzer id.
+    pub(crate) fn read_sources(&self) -> HashMap<String, Arc<HashSet<String>>> {
+        self.analyzers
+            .iter()
+            .map(|analyzer| {
+                (
+                    analyzer.descriptor.id.clone(),
+                    Arc::new(
+                        analyzer
+                            .descriptor
+                            .reads
+                            .iter()
+                            .map(|read| read.source.clone())
+                            .collect(),
+                    ),
+                )
+            })
+            .collect()
     }
 
     /// The record types each analyzer may emit, by analyzer id.

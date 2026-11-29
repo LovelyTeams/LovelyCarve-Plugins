@@ -131,6 +131,8 @@ struct Instance {
     schemas: Arc<HashMap<String, RecordSchema>>,
     /// The record types each analyzer declares, by analyzer id.
     emits: HashMap<String, Arc<HashSet<String>>>,
+    /// The sources each analyzer reads, by analyzer id.
+    reads: HashMap<String, Arc<HashSet<String>>>,
     host: HostConnection,
     sources: Mutex<HashMap<String, Source>>,
     selected_parsers: Mutex<HashMap<String, usize>>,
@@ -144,6 +146,7 @@ impl Instance {
         Self {
             schemas: plugin.schema_map(),
             emits: plugin.emitted_types(),
+            reads: plugin.read_sources(),
             plugin,
             package,
             host,
@@ -188,7 +191,14 @@ impl Instance {
                 )
             })?;
         let emits = self.emits.get(&start.analyzer).cloned().unwrap_or_default();
-        let run = Run::new(context.clone(), start, Arc::clone(&self.schemas), emits);
+        let reads = self.reads.get(&start.analyzer).cloned().unwrap_or_default();
+        let run = Run::new(
+            context.clone(),
+            start,
+            Arc::clone(&self.schemas),
+            emits,
+            reads,
+        );
         analyzer.code.run(&run)?;
         protocol::to_value(&run.finish()?)
     }

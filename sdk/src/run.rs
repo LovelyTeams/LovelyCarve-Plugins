@@ -8,11 +8,12 @@ use std::{
 use rmpv::Value;
 
 use crate::{
+    fields::Blob,
     file::FileRef,
     host::LogLevel,
     protocol::{
-        self, method, EmitAck, RunFinish, RunProgress, RunStart, RunWarn, SystemInfo, TargetInfo,
-        WireRecord,
+        self, method, BlobAck, BlobPut, ByteData, EmitAck, RunFinish, RunProgress, RunStart,
+        RunWarn, SystemInfo, TargetInfo, WireRecord, MAX_BLOB_CHUNK,
     },
     record::{DynamicRecord, Record, Severity, SourceRef, PROFILE_FACT},
     schema::RecordSchema,
@@ -122,6 +123,9 @@ pub struct Run {
     schemas: Arc<HashMap<String, RecordSchema>>,
     /// The record types the analyzer declares in `emits`.
     emits: Arc<HashSet<String>>,
+    /// The sources (record types, `@traits`) the analyzer declares in
+    /// `reads`.
+    reads: Arc<HashSet<String>>,
     emitter: Mutex<Emitter>,
     summary: Mutex<Option<String>>,
 }
@@ -132,6 +136,7 @@ impl Run {
         start: RunStart,
         schemas: Arc<HashMap<String, RecordSchema>>,
         emits: Arc<HashSet<String>>,
+        reads: Arc<HashSet<String>>,
     ) -> Self {
         let view = start.view.map(|view| View::new(context.clone(), view));
         Self {
@@ -149,6 +154,7 @@ impl Run {
             locale: start.locale,
             schemas,
             emits,
+            reads,
             emitter: Mutex::default(),
             summary: Mutex::default(),
             context,
@@ -157,6 +163,10 @@ impl Run {
 
     pub fn id(&self) -> &str {
         &self.run_id
+    }
+
+    pub(crate) fn declares_read(&self, source: &str) -> bool {
+        self.reads.contains(source)
     }
 
     pub fn analyzer(&self) -> &str {
@@ -280,6 +290,50 @@ impl Run {
             vec![Value::from(key), value.into(), system],
         )
         .emit()
+    }
+
+    /// Uploads bytes the analyzer decoded itself (a decrypted picture, a
+    /// voice note from a database) for a `blob` field of a record emitted
+    /// later in this run. `None` when the host refused the value — over
+    /// [`crate::schema::MAX_BLOB_BYTES`] or past the run's budget
+    /// ([`crate::schema::MAX_RUN_BLOB_BYTES`]); the host keeps a warning,
+    /// and the record goes out with the field empty.
+    pub fn blob(&self, mime: &str, bytes: &[u8]) -> Result<Option<Blob>> {
+        crate::schema::validate_mime(mime)
+            .map_err(|message| Error::new("INVALID_RECORD", message))?;
+        let size = bytes.len() as u64;
+        let mut blob_id: Option<String> = None;
+        let mut offset = 0_usize;
+        loop {
+            let end = (offset + MAX_BLOB_CHUNK).min(bytes.len());
+            let ack: BlobAck = self.context.call_typed(
+                method::RUN_BLOB,
+                &BlobPut {
+                    run_id: self.run_id.clone(),
+                    blob_id: blob_id.clone(),
+                    mime: mime.to_owned(),
+                    size,
+                    offset: offset as u64,
+                    data: ByteData(bytes[offset..end].to_vec()),
+                },
+            )?;
+            if ack.refused.is_some() {
+                return Ok(None);
+            }
+            let id = ack.blob_id.ok_or_else(|| {
+                Error::new("PROTOCOL_ERROR", "the host answered run.blob without an id")
+            })?;
+            blob_id = Some(id);
+            offset = end;
+            if offset >= bytes.len() {
+                break;
+            }
+        }
+        Ok(blob_id.map(|id| Blob {
+            id,
+            mime: mime.to_owned(),
+            size,
+        }))
     }
 
     /// Records something the run could not do. Warnings are kept with the
@@ -461,6 +515,15 @@ impl<'a> Emit<'a> {
     /// Adds a source.
     pub fn source(mut self, source: SourceRef) -> Self {
         self.record.sources.push(source);
+        self
+    }
+
+    /// Keeps the sources of an upstream record this one is derived from, so
+    /// it still locates the original file.
+    pub fn from_record<T>(mut self, upstream: &crate::reads::Upstream<T>) -> Self {
+        self.record
+            .sources
+            .extend(upstream.sources().iter().cloned());
         self
     }
 

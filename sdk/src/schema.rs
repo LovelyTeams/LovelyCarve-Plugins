@@ -7,11 +7,16 @@
 //! the stored rows, so results stay readable without the plugin. Both sides
 //! validate with the functions of this module.
 
+use std::collections::BTreeMap;
+
 use rmpv::Value;
 use serde::{Deserialize, Serialize};
 
 mod presentation;
-pub use presentation::{MessageLayout, PropertyLayout};
+pub mod traits;
+mod values;
+pub use presentation::{MediaLayout, MessageLayout, PropertyLayout};
+pub use values::{validate_mime, value_mime, MAX_BLOB_BYTES, MAX_REF_KEYS, MAX_RUN_BLOB_BYTES};
 
 /// Most fields one record type may declare.
 pub const MAX_FIELDS: usize = 128;
@@ -56,10 +61,26 @@ pub enum FieldKind {
     List,
     /// Structured data without a fixed shape.
     Json,
+    /// Another record, by the key field values of the record type the field
+    /// [`references`](FieldSchema::references): a message's conversation, a
+    /// contact's account, the upstream record a derived one came from.
+    Ref,
+    /// A file or byte range of the evidence (volume key, path, optional
+    /// offset, length and MIME type); shown, played and exported from the
+    /// evidence, never copied.
+    File,
+    /// Bytes the plugin decoded itself (a decrypted picture, a voice note
+    /// from a database), with their MIME type; at most [`MAX_BLOB_BYTES`].
+    Blob,
+    /// A position: latitude and longitude in degrees, optional accuracy in
+    /// meters.
+    Geo,
+    /// A URL.
+    Url,
 }
 
 impl FieldKind {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 18] = [
         Self::Text,
         Self::Int,
         Self::Float,
@@ -73,6 +94,11 @@ impl FieldKind {
         Self::Enum,
         Self::List,
         Self::Json,
+        Self::Ref,
+        Self::File,
+        Self::Blob,
+        Self::Geo,
+        Self::Url,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -90,21 +116,42 @@ impl FieldKind {
             Self::Enum => "enum",
             Self::List => "list",
             Self::Json => "json",
+            Self::Ref => "ref",
+            Self::File => "file",
+            Self::Blob => "blob",
+            Self::Geo => "geo",
+            Self::Url => "url",
         }
     }
 
     /// Whether keyword search looks into values of this kind.
     pub fn searchable(self) -> bool {
         match self {
-            Self::Text | Self::Path | Self::Hash | Self::Ip | Self::Enum | Self::List => true,
+            Self::Text
+            | Self::Path
+            | Self::Hash
+            | Self::Ip
+            | Self::Enum
+            | Self::List
+            | Self::Url => true,
             Self::Int
             | Self::Float
             | Self::Bool
             | Self::Timestamp
             | Self::Size
             | Self::Duration
-            | Self::Json => false,
+            | Self::Json
+            | Self::Ref
+            | Self::File
+            | Self::Blob
+            | Self::Geo => false,
         }
+    }
+
+    /// Whether values of this kind are maps stored as JSON text (`ref`,
+    /// `file`, `geo`).
+    pub fn is_structured(self) -> bool {
+        matches!(self, Self::Ref | Self::File | Self::Geo)
     }
 }
 
@@ -135,6 +182,9 @@ pub struct FieldSchema {
     pub timeline: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<Choice>,
+    /// The record type a `ref` field points to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub references: Option<String>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -151,7 +201,14 @@ impl FieldSchema {
             hidden: false,
             timeline: None,
             choices: Vec::new(),
+            references: None,
         }
+    }
+
+    /// Names the record type a `ref` field points to.
+    pub fn references(mut self, record_type: impl Into<String>) -> Self {
+        self.references = Some(record_type.into());
+        self
     }
 
     pub fn key(mut self) -> Self {
@@ -214,6 +271,13 @@ pub struct RecordSchema {
     /// result tree counts them and the table marks them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deleted: Option<String>,
+    /// The record's image, sound or video (see [`MediaLayout`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<MediaLayout>,
+    /// The semantic traits the type implements besides `message`: trait
+    /// name → role → field id (see [`traits`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub traits: BTreeMap<String, BTreeMap<String, String>>,
     pub fields: Vec<FieldSchema>,
 }
 
@@ -229,8 +293,35 @@ impl RecordSchema {
             messages: None,
             group: None,
             deleted: None,
+            media: None,
+            traits: BTreeMap::new(),
             fields: Vec::new(),
         }
+    }
+
+    /// Shows the `file` or `blob` field of [`MediaLayout`] as the record's
+    /// media.
+    pub fn media(mut self, layout: MediaLayout) -> Self {
+        self.media = Some(layout);
+        self
+    }
+
+    /// Declares trait `name` (`account`, `contact`, `location`, `web_visit`,
+    /// `call`), mapping its roles to fields.
+    pub fn implements<I, R, F>(mut self, name: impl Into<String>, roles: I) -> Self
+    where
+        I: IntoIterator<Item = (R, F)>,
+        R: Into<String>,
+        F: Into<String>,
+    {
+        self.traits.insert(
+            name.into(),
+            roles
+                .into_iter()
+                .map(|(role, field)| (role.into(), field.into()))
+                .collect(),
+        );
+        self
     }
 
     /// Sets the result item's icon (an SVG document, usually
@@ -320,6 +411,22 @@ impl RecordSchema {
                     self.record_type, field.id
                 ));
             }
+            match (&field.references, field.kind) {
+                (Some(target), FieldKind::Ref) => validate_record_type(target)?,
+                (None, FieldKind::Ref) => {
+                    return Err(format!(
+                        "{}.{} is a ref but names no record type it references",
+                        self.record_type, field.id
+                    ));
+                }
+                (Some(_), _) => {
+                    return Err(format!(
+                        "{}.{} references a record type but is not a ref",
+                        self.record_type, field.id
+                    ));
+                }
+                (None, _) => {}
+            }
             let mut choice_ids = std::collections::HashSet::new();
             for choice in &field.choices {
                 validate_identifier("enum choice", &choice.id)?;
@@ -348,6 +455,10 @@ impl RecordSchema {
         if let Some(field) = &self.deleted {
             presentation::validate_deleted(&self.fields, field).map_err(in_type)?;
         }
+        if let Some(layout) = &self.media {
+            layout.validate(&self.fields).map_err(in_type)?;
+        }
+        traits::validate(&self.traits, &self.fields).map_err(in_type)?;
         if let Some(template) = &self.title {
             for placeholder in title_placeholders(template)? {
                 if self.field_index(placeholder).is_none() {
@@ -556,11 +667,16 @@ pub fn validate_value(field: &FieldSchema, value: &Value) -> Result<(), String> 
             let mut entries = 0;
             validate_json(value, 0, &mut entries)?;
         }
+        FieldKind::Ref => values::validate_ref(value)?,
+        FieldKind::File => values::validate_file(value)?,
+        FieldKind::Blob => values::validate_blob(value)?,
+        FieldKind::Geo => values::validate_geo(value)?,
+        FieldKind::Url => values::validate_url(value)?,
     }
     Ok(())
 }
 
-fn text_value(value: &Value) -> Result<&str, String> {
+pub(crate) fn text_value(value: &Value) -> Result<&str, String> {
     let Value::String(text) = value else {
         return Err("expected text".to_owned());
     };

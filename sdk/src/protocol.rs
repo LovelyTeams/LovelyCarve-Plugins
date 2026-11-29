@@ -26,6 +26,7 @@ pub mod method {
     pub const RUN_EMIT: &str = "run.emit";
     pub const RUN_WARN: &str = "run.warn";
     pub const RUN_PROGRESS: &str = "run.progress";
+    pub const RUN_BLOB: &str = "run.blob";
     pub const FILE_READ: &str = "file.read";
     pub const FILE_READV: &str = "file.readv";
     pub const FILE_MATERIALIZE: &str = "file.materialize";
@@ -34,6 +35,7 @@ pub mod method {
     pub const VIEW_LIST: &str = "view.list";
     pub const VIEW_OPEN: &str = "view.open";
     pub const VIEW_FIND: &str = "view.find";
+    pub const RECORDS_READ: &str = "records.read";
 }
 
 /// Largest byte count one `file.read` returns.
@@ -46,6 +48,10 @@ pub const MAX_READV_BYTES: u64 = 8 * 1024 * 1024 - 4096;
 pub const MAX_LIST_PAGE: u64 = 512;
 /// Most records of one `run.emit` batch.
 pub const MAX_BATCH_RECORDS: usize = 4096;
+/// Most bytes of one `run.blob` chunk.
+pub const MAX_BLOB_CHUNK: usize = 4 * 1024 * 1024;
+/// Most records of one `records.read` page.
+pub const MAX_READ_PAGE: u64 = 1000;
 
 /// `plugin.hello`: the library's own descriptor, from its code. The host
 /// refuses a library whose descriptor hash differs from its package's
@@ -217,6 +223,108 @@ pub struct WireRecord {
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct EmitAck {
     pub accepted: u64,
+}
+
+/// `run.blob`: one chunk of bytes a record will carry in a `blob` field.
+/// The first chunk (no `blob_id`) declares the MIME type and the total
+/// size; the host refuses a value over [`crate::schema::MAX_BLOB_BYTES`] or
+/// past the run's budget before any bytes travel. Chunks arrive in order;
+/// the value is complete when `offset + data.len() == size`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct BlobPut {
+    pub run_id: String,
+    #[serde(default)]
+    pub blob_id: Option<String>,
+    pub mime: String,
+    pub size: u64,
+    pub offset: u64,
+    pub data: ByteData,
+}
+
+/// The reply to `run.blob`: the value's id, or why the host refused it
+/// (the host also keeps a run warning).
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct BlobAck {
+    #[serde(default)]
+    pub blob_id: Option<String>,
+    #[serde(default)]
+    pub refused: Option<String>,
+}
+
+/// `records.read`: one page of the records a declared read sees, from the
+/// upstream runs the host pinned when the run started. Fails with
+/// `SOURCE_CHANGED` once one of them is replaced.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct RecordsRead {
+    pub run_id: String,
+    /// The read's `type`: a record type or `@trait`.
+    pub source: String,
+    /// Field (role) equality filters, all of which must hold.
+    #[serde(default)]
+    pub filters: Vec<(String, Value)>,
+    #[serde(default)]
+    pub cursor: Option<String>,
+    pub limit: u64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct RecordsPage {
+    pub items: Vec<ReadItem>,
+    /// Continues the read; none after the last page.
+    #[serde(default)]
+    pub cursor: Option<String>,
+}
+
+/// One upstream record: the declared fields (for a trait read, its roles)
+/// and the record's sources.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct ReadItem {
+    pub id: String,
+    pub run_id: String,
+    #[serde(rename = "type")]
+    pub record_type: String,
+    pub values: BTreeMap<String, Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<SourceRef>,
+}
+
+/// Bytes encoded as a MessagePack binary.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ByteData(pub Vec<u8>);
+
+impl Serialize for ByteData {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bytes(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for ByteData {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct BytesVisitor;
+        impl<'de> serde::de::Visitor<'de> for BytesVisitor {
+            type Value = ByteData;
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("bytes")
+            }
+            fn visit_bytes<E: serde::de::Error>(self, bytes: &[u8]) -> Result<ByteData, E> {
+                Ok(ByteData(bytes.to_vec()))
+            }
+            fn visit_byte_buf<E: serde::de::Error>(self, bytes: Vec<u8>) -> Result<ByteData, E> {
+                Ok(ByteData(bytes))
+            }
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                self,
+                mut items: A,
+            ) -> Result<ByteData, A::Error> {
+                let mut bytes = Vec::new();
+                while let Some(byte) = items.next_element::<u8>()? {
+                    bytes.push(byte);
+                }
+                Ok(ByteData(bytes))
+            }
+        }
+        deserializer.deserialize_byte_buf(BytesVisitor)
+    }
 }
 
 /// `run.warn`: something the run could not do, kept with its results.

@@ -27,6 +27,11 @@ use crate::{
     schema::{validate_identifier, Choice, RecordSchema, MAX_RECORD_TYPES},
 };
 
+mod reads;
+pub use reads::{
+    kind_reads, PluginRequirement, ReadDescriptor, ReadField, ReadScope, MAX_READS, SERVICES,
+};
+
 /// Version of the descriptor format. Packages of another format are
 /// refused: older ones must be rebuilt, newer ones need a newer
 /// LovelyCarve.
@@ -111,11 +116,19 @@ pub struct Requirements {
     /// A semantic version requirement on LovelyCarve (`>=1.7.0`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
+    /// Packages whose analyzers produce records this package reads (from
+    /// the reads' `provided_by`). Missing ones do not block installation;
+    /// the analyzers that need them are unavailable.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plugins: Vec<PluginRequirement>,
+    /// Host services the package calls ([`SERVICES`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub services: Vec<String>,
 }
 
 impl Requirements {
     pub fn is_empty(&self) -> bool {
-        self.host.is_none()
+        self.host.is_none() && self.plugins.is_empty() && self.services.is_empty()
     }
 }
 
@@ -167,6 +180,9 @@ pub struct AnalyzerDescriptor {
     /// Profile facts an automatic run waits for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requires: Vec<String>,
+    /// Records of other analyzers the analyzer reads.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reads: Vec<ReadDescriptor>,
     /// System and evidence targets: view path patterns the host resolves
     /// into the run's inputs (evidence targets: under every volume).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -387,6 +403,9 @@ impl AnalyzerDescriptor {
                 if !self.requires.is_empty() {
                     return Err("file analyzers cannot require facts".to_owned());
                 }
+                if !self.reads.is_empty() {
+                    return Err("file analyzers cannot read other analyzers' records".to_owned());
+                }
                 if self.trigger == Trigger::Auto {
                     return Err("file analyzers run only when the user selects files".to_owned());
                 }
@@ -437,6 +456,19 @@ impl AnalyzerDescriptor {
         }
         if !self.provides.is_empty() && !emitted.contains(PROFILE_FACT) {
             return Err(format!("provides facts but does not emit {PROFILE_FACT}"));
+        }
+        if self.reads.len() > MAX_READS {
+            return Err(format!("an analyzer declares at most {MAX_READS} reads"));
+        }
+        let mut sources = HashSet::new();
+        for read in &self.reads {
+            read.validate()?;
+            if !sources.insert(read.source.as_str()) {
+                return Err(format!("reads {} twice", read.source));
+            }
+            if emitted.contains(read.source.as_str()) {
+                return Err(format!("reads {}, which it emits itself", read.source));
+            }
         }
         let mut options = HashSet::new();
         for option in &self.options {
@@ -590,6 +622,7 @@ impl Descriptor {
             return Err("library must be a relative path inside the package directory".to_owned());
         }
         self.memory_limit()?;
+        reads::validate_requirements(&self.id, &self.requires.plugins, &self.requires.services)?;
         let mut permissions = HashSet::new();
         if let Some(permission) = self
             .permissions
@@ -749,6 +782,7 @@ mod tests {
                 emits: vec!["demo.user".to_owned()],
                 provides: Vec::new(),
                 requires: Vec::new(),
+                reads: Vec::new(),
                 inputs: Vec::new(),
                 extensions: Vec::new(),
                 mime_types: Vec::new(),

@@ -26,7 +26,7 @@ use rmpv::Value;
 
 use crate::{
     abi::{self, Buffer, Bytes, HostApiV1, PluginApiV1},
-    descriptor::{system_kind, Descriptor, EVIDENCE_TARGET, FILE_TARGET},
+    descriptor::{system_kind, Descriptor, ReadDescriptor, EVIDENCE_TARGET, FILE_TARGET},
     detector::DirectoryTree,
     glob::Glob,
     protocol::{
@@ -35,9 +35,15 @@ use crate::{
         SystemInfo, TargetInfo, Timestamps, ViewFind, ViewInfo, ViewList, ViewPath,
     },
     record::{Severity, SourceRef},
-    schema::RecordSchema,
+    schema::{FieldKind, RecordSchema},
     value, Error, PackageInfo, Plugin, Result,
 };
+
+#[cfg(test)]
+mod reads_tests;
+mod records;
+mod services;
+pub use records::TestBlob;
 
 /// What a test run looks at.
 #[derive(Clone, Debug)]
@@ -156,6 +162,8 @@ pub struct TestRun {
     pub warnings: Vec<(String, String, Option<String>)>,
     pub summary: Option<String>,
     pub progress: Vec<u64>,
+    /// The bytes the run uploaded for `blob` fields, by blob id.
+    pub blobs: BTreeMap<String, TestBlob>,
 }
 
 impl TestRun {
@@ -383,10 +391,16 @@ impl Harness {
     ) -> Result<TestRun> {
         let host = &self.host;
         *lock(&host.output) = TestRun::default();
+        *lock(&host.blobs) = records::Blobs::default();
         *lock(&host.emits) = self
             .descriptor()
             .analyzer(analyzer)
             .map(|analyzer| analyzer.emits.iter().cloned().collect())
+            .unwrap_or_default();
+        *lock(&host.reads) = self
+            .descriptor()
+            .analyzer(analyzer)
+            .map(|analyzer| analyzer.reads.clone())
             .unwrap_or_default();
         let prepared = host.prepare(&fixture, inputs)?;
         let start = RunStart {
@@ -419,7 +433,23 @@ impl Harness {
         let finish: RunFinish = protocol::from_value(reply)?;
         let mut output = std::mem::take(&mut *lock(&host.output));
         output.summary = finish.summary;
+        output.blobs = lock(&host.blobs).complete();
         Ok(output)
+    }
+
+    /// Hands later runs' reads the records of `run`, which `producer` (this
+    /// harness or another plugin's) emitted, as LovelyCarve hands a reader
+    /// the records of the producers' published runs.
+    pub fn upstream(&self, producer: &Harness, run: &TestRun) {
+        let mut upstream = lock(&self.host.upstream);
+        for record in &run.records {
+            if let Some(schema) = producer.descriptor().record(&record.record_type) {
+                upstream.push(records::UpstreamRecord {
+                    record: record.clone(),
+                    schema: schema.clone(),
+                });
+            }
+        }
     }
 
     /// The targets the plugin's detectors find in a system or evidence
@@ -477,6 +507,12 @@ struct FixtureHost {
     schemas: Mutex<HashMap<String, RecordSchema>>,
     /// The record types the running analyzer declares.
     emits: Mutex<HashSet<String>>,
+    /// The reads the running analyzer declares.
+    reads: Mutex<Vec<ReadDescriptor>>,
+    /// The records reads see ([`Harness::upstream`]).
+    upstream: Mutex<Vec<records::UpstreamRecord>>,
+    blobs: Mutex<records::Blobs>,
+    services: Mutex<services::Services>,
     mounts: Mutex<Vec<ViewMount>>,
     files: Mutex<HashMap<String, (PathBuf, FileInfo)>>,
     output: Mutex<TestRun>,
@@ -832,6 +868,31 @@ impl FixtureHost {
             schema
                 .validate_values(&record.values)
                 .map_err(|message| Error::new("INVALID_RECORD", message))?;
+            let blobs = lock(&self.blobs);
+            for (field, value) in schema.fields.iter().zip(&record.values) {
+                if field.kind != FieldKind::Blob || value.is_nil() {
+                    continue;
+                }
+                let id = value
+                    .as_map()
+                    .and_then(|pairs| {
+                        pairs
+                            .iter()
+                            .find_map(|(key, item)| (key.as_str() == Some("blob")).then_some(item))
+                    })
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                if !blobs.is_complete(id) {
+                    return Err(Error::new(
+                        "INVALID_RECORD",
+                        format!(
+                            "{}.{} names no complete blob of this run",
+                            record.record_type, field.id
+                        ),
+                    ));
+                }
+            }
+            drop(blobs);
             output.records.push(TestRecord {
                 title: record
                     .title
@@ -871,6 +932,8 @@ impl FixtureHost {
                 lock(&self.output).progress.push(progress.current);
                 Ok(Value::Nil)
             }
+            method::RUN_BLOB => protocol::to_value(&self.put_blob(protocol::decode(params)?)?),
+            method::RECORDS_READ => protocol::to_value(&self.read_page(protocol::decode(params)?)?),
             method::FILE_READ => {
                 let read: FileRead = protocol::decode(params)?;
                 Ok(Value::Binary(self.read(
@@ -938,6 +1001,9 @@ impl FixtureHost {
                     paths,
                     cursor: None,
                 })
+            }
+            other if crate::services::wire::service_of(other).is_some() => {
+                self.answer_service(other, params)
             }
             other => Err(Error::new("METHOD_NOT_FOUND", other)),
         }

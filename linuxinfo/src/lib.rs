@@ -47,7 +47,7 @@ use records::{
     ShellHistory, Shutdown, Software, SystemInfo, Timezone, Usb, User,
 };
 
-/// Largest binary database (wtmp, rpmdb.sqlite) read into memory.
+/// Largest binary log (wtmp, btmp) read into memory.
 pub(crate) const BINARY_DB_CAP: u64 = 256 * 1024 * 1024;
 
 /// Lists a directory that may be missing; cancellation still propagates.
@@ -176,6 +176,7 @@ fn plugin() -> Plugin {
         .description("识别出的 Linux 系统的基本信息：系统、用户、登录、网络、服务、软件与用户痕迹")
         .publisher("LovelyTeams")
         .memory("1GiB")
+        .uses("sqlite@1")
         .icon(include_str!("../icons/plugin.svg"))
         .analyzer(
             linux("system_info", "系统信息", system_info)
