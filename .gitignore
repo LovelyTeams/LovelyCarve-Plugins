@@ -3,6 +3,7 @@
 !/sdk/
 !/sdk-derive/
 !/host/
+!/declarative/
 !/linuxinfo/
 !/scripts/
 target/
@@ -13,6 +14,8 @@ target/
 # schema.json is what builds before SDK 0.4 wrote.
 /*/plugin.json
 /*/schema.json
+# Written by the plugin build from package.toml (lc-plugin-host --declare).
+/*/examples/*/plugin.json
 /*.lcpkg
 *.pdb
 *.ilk

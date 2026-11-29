@@ -54,6 +54,9 @@ pub struct Plugin {
     pub(crate) parsers: Vec<Box<dyn FileSystemParser>>,
     /// Record types registered twice with different schemas.
     conflicts: Vec<String>,
+    /// The SDK a declarative package was built with, which the shared
+    /// executor reports instead of its own ([`crate::declarative`]).
+    pub(crate) sdk: Option<String>,
 }
 
 impl Plugin {
@@ -74,6 +77,7 @@ impl Plugin {
             detectors: Vec::new(),
             parsers: Vec::new(),
             conflicts: Vec::new(),
+            sdk: None,
         }
     }
 
@@ -183,15 +187,21 @@ impl Plugin {
     /// The package descriptor of this plugin, its hash included. The
     /// `library` is left for the build to fill in.
     pub fn descriptor(&self, package: &PackageInfo) -> Descriptor {
+        self.descriptor_of(package.version, package.license)
+    }
+
+    /// [`Plugin::descriptor`] of a package whose version and license are
+    /// only known at run time (a declarative package).
+    pub fn descriptor_of(&self, version: &str, license: Option<&str>) -> Descriptor {
         let mut descriptor = Descriptor {
             format: FORMAT,
             id: self.id.clone(),
             name: self.name.clone(),
-            version: package.version.to_owned(),
+            version: version.to_owned(),
             description: self.description.clone(),
             publisher: self.publisher.clone(),
-            license: package.license.map(str::to_owned),
-            sdk: SDK_VERSION.to_owned(),
+            license: license.map(str::to_owned),
+            sdk: self.sdk.clone().unwrap_or_else(|| SDK_VERSION.to_owned()),
             requires: Requirements {
                 host: self.requires_host.clone(),
                 plugins: self.required_plugins(),

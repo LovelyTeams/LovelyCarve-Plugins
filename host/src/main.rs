@@ -12,6 +12,9 @@
 //! `lc-plugin-host --describe --library <path>` prints the library's
 //! package descriptor as JSON instead, with `library` set to the library's
 //! name; the plugin build writes it next to the library as `plugin.json`.
+//! `lc-plugin-host --declare <package directory>` prints the descriptor of
+//! a declarative package built from its `package.toml` (no library), which
+//! the build writes as the package's `plugin.json`.
 
 use std::{
     ffi::OsString,
@@ -26,6 +29,7 @@ use lovelycarve_plugin::bridge;
 enum Mode {
     Serve(PathBuf),
     Describe(PathBuf),
+    Declare(PathBuf),
 }
 
 fn main() -> ExitCode {
@@ -36,22 +40,17 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let library = match &mode {
-        Mode::Serve(library) | Mode::Describe(library) => library,
-    };
-    let entry = match lovelycarve_plugin::loader::load_library(library) {
-        Ok(entry) => entry,
-        Err(error) => {
-            eprintln!("lc-plugin-host: {error}");
-            return ExitCode::FAILURE;
-        }
+    let load = |library: &Path| {
+        lovelycarve_plugin::loader::load_library(library)
+            .map_err(|error| io::Error::other(error.to_string()))
     };
     let outcome = match &mode {
-        Mode::Describe(library) => describe(entry, library),
-        Mode::Serve(_) => {
+        Mode::Declare(directory) => declare(directory),
+        Mode::Describe(library) => load(library).and_then(|entry| describe(entry, library)),
+        Mode::Serve(library) => load(library).and_then(|entry| {
             let output = Box::new(BufWriter::with_capacity(64 * 1024, io::stdout()));
             bridge::serve(entry, io::stdin().lock(), output)
-        }
+        }),
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
@@ -74,6 +73,15 @@ fn describe(entry: lovelycarve_plugin::abi::EntryFn, library: &Path) -> io::Resu
     writeln!(stdout, "{json}")
 }
 
+fn declare(directory: &Path) -> io::Result<()> {
+    let descriptor = lovelycarve_plugin::declarative::Source::load(directory)
+        .and_then(|source| source.descriptor())
+        .map_err(io::Error::other)?;
+    let json = serde_json::to_string_pretty(&descriptor).map_err(io::Error::other)?;
+    let mut stdout = io::stdout().lock();
+    writeln!(stdout, "{json}")
+}
+
 /// The platform-neutral name of a library file: `linuxinfo` for
 /// `linuxinfo.dll`, `liblinuxinfo.so` and `liblinuxinfo.dylib`.
 fn library_name(library: &Path) -> String {
@@ -89,10 +97,11 @@ fn library_name(library: &Path) -> String {
 }
 
 fn parse_arguments(arguments: impl Iterator<Item = OsString>) -> Result<Mode, &'static str> {
-    const USAGE: &str = "usage: lc-plugin-host [--describe] --library <plugin library>";
+    const USAGE: &str = "usage: lc-plugin-host [--describe] --library <plugin library>\n       lc-plugin-host --declare <declarative package directory>";
     let arguments: Vec<OsString> = arguments.collect();
     match arguments.as_slice() {
         [flag, library] if flag == "--library" => Ok(Mode::Serve(PathBuf::from(library))),
+        [flag, directory] if flag == "--declare" => Ok(Mode::Declare(PathBuf::from(directory))),
         [describe, flag, library] if describe == "--describe" && flag == "--library" => {
             Ok(Mode::Describe(PathBuf::from(library)))
         }
@@ -114,6 +123,10 @@ mod tests {
         assert_eq!(
             parse_arguments(arguments(&["--describe", "--library", "a.dll"]).into_iter()),
             Ok(Mode::Describe(PathBuf::from("a.dll")))
+        );
+        assert_eq!(
+            parse_arguments(arguments(&["--declare", "plugins/demo"]).into_iter()),
+            Ok(Mode::Declare(PathBuf::from("plugins/demo")))
         );
         assert!(parse_arguments(arguments(&["a.dll"]).into_iter()).is_err());
         assert!(parse_arguments(arguments(&["--library", "a", "b"]).into_iter()).is_err());

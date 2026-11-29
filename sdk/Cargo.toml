@@ -17,6 +17,11 @@ loader = ["dep:libloading"]
 # `testing::Harness`: runs analyzers against local directories. The harness
 # serves the `sqlite@1`, `text@1` and `plist@1` host services itself.
 testing = ["dep:chardetng", "dep:encoding_rs", "dep:plist", "dep:rusqlite", "dep:tempfile"]
+# Packages without a library: reading `package.toml`, building their
+# descriptor and running their engines (the shared executor
+# `lovelycarve_declarative`, `lc-plugin-host --declare`, LovelyCarve's
+# `analyze try`).
+declarative = ["dep:serde_json", "dep:toml"]
 
 [dependencies]
 chardetng = { version = "1", optional = true }
@@ -25,8 +30,11 @@ libloading = { version = "0.9", optional = true }
 lovelycarve-plugin-derive = { path = "../sdk-derive", optional = true }
 plist = { version = "1.10", optional = true }
 quick-xml = "0.42"
+regex = "1"
 rusqlite = { version = "0.40", features = ["bundled"], optional = true }
+serde_json = { version = "1", optional = true }
 tempfile = { version = "3", optional = true }
+toml = { version = "1", optional = true }
 rmp = "0.8"
 rmp-serde = "1"
 rmpv = { version = "1", features = ["with-serde"] }

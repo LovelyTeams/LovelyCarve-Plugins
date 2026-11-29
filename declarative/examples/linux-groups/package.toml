@@ -1,0 +1,35 @@
+# linuxinfo's `groups` analyzer as a declarative package: no library, the
+# same records from etc/group. linuxinfo's tests run both on one fixture and
+# compare them record by record.
+id = "org.lovelycarve.linuxgroups"
+name = "Linux 用户组"
+version = "1.0.0"
+description = "识别出的 Linux 系统的用户组"
+publisher = "LovelyTeams"
+license = "AGPL-3.0-only"
+icon = "icons/plugin.svg"
+
+[[record]]
+id = "linux.group"
+label = "用户组"
+title = "{group}"
+icon = "icons/group.svg"
+fields = [
+  { id = "group", label = "组名", kind = "text", key = true },
+  { id = "gid", label = "GID", kind = "int" },
+  { id = "members", label = "成员", kind = "text" },
+]
+
+[[analyzer]]
+id = "groups"
+label = "用户组"
+target = "os.linux"
+category = "baseinfo"
+emits = "linux.group"
+
+# name:password:GID:members; a line with fewer fields is no group.
+[analyzer.lines]
+file = "etc/group"
+pattern = '^([^:]*):[^:]*:([^:]*):([^:]*)'
+source = "file"
+fields = { group = 1, gid = 2, members = { from = 3, collapse = true, max = 200, default = "无" } }

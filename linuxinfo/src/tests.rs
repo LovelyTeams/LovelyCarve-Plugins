@@ -244,6 +244,40 @@ fn every_analyzer_matches_its_snapshot() {
     insta::assert_snapshot!(text);
 }
 
+/// The declarative package `plugins/declarative/examples/linux-groups`
+/// rewrites the `groups` analyzer without code; on the same system, edge
+/// cases included, both report the same records with the same sources.
+#[test]
+fn the_declarative_groups_package_reports_what_the_analyzer_reports() {
+    let package =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../declarative/examples/linux-groups");
+    let descriptor = lovelycarve_plugin::declarative::Source::load(&package)
+        .and_then(|source| source.descriptor())
+        .expect("declarative package");
+    lovelycarve_plugin::declarative::install(descriptor);
+    let fixtures = fixtures();
+    write(
+        &fixtures.root.path().join("etc/group"),
+        "root:x:0:\r\nsudo:x:27:kali,  alice\n  :x:5:\nadm:x:x4:syslog\n# comment\nshort:x:9\n\n\
+         wheel:x:10:\tbob \t carol\nmany:x:11:"
+            .as_bytes(),
+    );
+    let long = (0..80)
+        .map(|index| format!("user{index}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut text = fs::read_to_string(fixtures.root.path().join("etc/group")).expect("group");
+    text.push_str(&format!("{long}\n"));
+    write(&fixtures.root.path().join("etc/group"), text.as_bytes());
+
+    let original = run(&fixtures, "groups");
+    let declared = Harness::new(lovelycarve_plugin::declarative::plugin)
+        .run("groups", fixtures.system())
+        .expect("declarative groups");
+    assert_eq!(original.records.len(), 6, "{}", original.snapshot());
+    assert_eq!(declared.snapshot(), original.snapshot());
+}
+
 #[test]
 fn analyzers_declare_their_target_and_what_they_emit() {
     let harness = Harness::new(super::plugin);

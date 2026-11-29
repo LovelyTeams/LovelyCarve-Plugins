@@ -7,7 +7,7 @@ description = "Out-of-process loader for LovelyCarve plugin libraries"
 publish = false
 
 [dependencies]
-lovelycarve-plugin = { path = "../sdk", default-features = false, features = ["loader"] }
+lovelycarve-plugin = { path = "../sdk", default-features = false, features = ["declarative", "loader"] }
 serde_json = "1"
 
 [lints.clippy]

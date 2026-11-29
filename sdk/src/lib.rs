@@ -63,6 +63,8 @@ pub mod abi;
 mod analyzer;
 #[cfg(feature = "loader")]
 pub mod bridge;
+#[cfg(feature = "declarative")]
+pub mod declarative;
 pub mod descriptor;
 pub mod detector;
 mod error;

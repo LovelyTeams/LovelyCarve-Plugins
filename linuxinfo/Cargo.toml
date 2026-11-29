@@ -20,7 +20,7 @@ flate2 = "1"
 # Snapshots of whole runs (`TestRun::snapshot`); review changes with
 # `cargo insta review` or rerun with INSTA_UPDATE=always.
 insta = { version = "1", default-features = false }
-lovelycarve-plugin = { path = "../sdk", features = ["testing"] }
+lovelycarve-plugin = { path = "../sdk", features = ["declarative", "testing"] }
 # Fixture databases for the SQLite service the harness serves.
 rusqlite = { version = "0.40", features = ["bundled"] }
 tempfile = "3"

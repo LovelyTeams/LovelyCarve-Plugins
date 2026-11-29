@@ -27,7 +27,12 @@ use crate::{
     schema::{validate_identifier, Choice, RecordSchema, MAX_RECORD_TYPES},
 };
 
+mod engines;
 mod reads;
+pub use engines::{
+    compile as compile_rule_pattern, engine_fills, Engine, FieldRule, KeyValueFormat, KeyValueRule,
+    LineSource, LinesRule, SqliteRule, TimeConversion, MAX_RULE_FIELDS, MAX_RULE_TEXT, SECTION,
+};
 pub use reads::{
     kind_reads, PluginRequirement, ReadDescriptor, ReadField, ReadScope, MAX_READS, SERVICES,
 };
@@ -201,6 +206,14 @@ pub struct AnalyzerDescriptor {
     pub single_instance: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<OptionDescriptor>,
+    /// Declarative packages: the engine rule the shared executor applies
+    /// to the inputs ([`engines`]); at most one of the three.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sqlite: Option<SqliteRule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<LinesRule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keyvalue: Option<KeyValueRule>,
 }
 
 fn default_category() -> String {
@@ -668,6 +681,7 @@ impl Descriptor {
                 .validate(&records)
                 .map_err(|message| format!("analyzer {}: {message}", analyzer.id))?;
         }
+        self.validate_engines()?;
         if self.detectors.len() > MAX_DETECTORS {
             return Err(format!(
                 "a plugin declares at most {MAX_DETECTORS} detectors"
@@ -789,6 +803,9 @@ mod tests {
                 internal: false,
                 single_instance: true,
                 options: Vec::new(),
+                sqlite: None,
+                lines: None,
+                keyvalue: None,
             }],
             detectors: Vec::new(),
             filesystems: Vec::new(),

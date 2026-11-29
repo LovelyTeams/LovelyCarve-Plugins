@@ -1,0 +1,24 @@
+[package]
+name = "lovelycarve-declarative"
+version = "0.4.0"
+edition = "2021"
+license.workspace = true
+description = "LovelyCarve's shared executor of declarative plugin packages"
+publish = false
+
+# Not a plugin: lc-plugin-host loads this library for every package without
+# one (see docs/PLUGIN_PROTOCOL.md). The build stages it next to
+# lc-plugin-host.
+[lib]
+name = "lovelycarve_declarative"
+crate-type = ["cdylib"]
+
+[dependencies]
+lovelycarve-plugin = { path = "../sdk", default-features = false, features = ["declarative"] }
+
+[lints.rust]
+# MSVC link.exe reports the import library it creates for every DLL.
+linker_messages = "allow"
+
+[lints.clippy]
+uninlined_format_args = "warn"
