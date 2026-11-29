@@ -85,17 +85,6 @@ pub fn into_byte_list(value: Value, method: &str) -> Result<Vec<Vec<u8>>> {
     }
 }
 
-pub(crate) fn ranges(ranges: &[(u64, usize)]) -> Value {
-    Value::Array(
-        ranges
-            .iter()
-            .map(|(offset, length)| {
-                Value::Array(vec![Value::from(*offset), Value::from(*length as u64)])
-            })
-            .collect(),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

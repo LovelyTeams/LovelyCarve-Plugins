@@ -103,9 +103,6 @@ pub struct Descriptor {
     /// Rules that find targets on the evidence ([`crate::detector`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub detectors: Vec<DetectorDescriptor>,
-    /// Filesystems the library parses (the frozen `fs.*` methods).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub filesystems: Vec<FilesystemDescriptor>,
     /// Every record type the analyzers emit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub records: Vec<RecordSchema>,
@@ -269,19 +266,6 @@ pub enum OptionValue {
     Flag(bool),
     Text(String),
     List(Vec<String>),
-}
-
-/// A filesystem the library parses.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct FilesystemDescriptor {
-    pub id: String,
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub priority: i32,
-}
-
-fn is_zero(value: &i32) -> bool {
-    *value == 0
 }
 
 /// The target kind of the whole evidence item.
@@ -692,26 +676,6 @@ impl Descriptor {
                 .validate()
                 .map_err(|message| format!("detector {}: {message}", detector.kind))?;
         }
-        let mut filesystems = HashSet::new();
-        for filesystem in &self.filesystems {
-            if filesystem.id.is_empty()
-                || !filesystem.id.bytes().all(|byte| {
-                    byte.is_ascii_lowercase()
-                        || byte.is_ascii_digit()
-                        || matches!(byte, b'-' | b'_' | b'.')
-                })
-            {
-                return Err(
-                    "filesystem ids must be non-empty lowercase ASCII identifiers".to_owned(),
-                );
-            }
-            if !filesystems.insert(filesystem.id.as_str()) {
-                return Err(format!(
-                    "filesystem {} is declared more than once",
-                    filesystem.id
-                ));
-            }
-        }
         if !self.hash.is_empty() && self.hash != self.compute_hash() {
             return Err(
                 "the descriptor hash does not match its content; rebuild the package".to_owned(),
@@ -808,7 +772,6 @@ mod tests {
                 keyvalue: None,
             }],
             detectors: Vec::new(),
-            filesystems: Vec::new(),
             records: vec![RecordSchema::new("demo.user", "用户")
                 .icon(crate::icon::EXAMPLE_ICON)
                 .field(FieldSchema::new("name", "用户名", FieldKind::Text).key())],

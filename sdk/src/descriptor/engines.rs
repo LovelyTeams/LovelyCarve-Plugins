@@ -216,10 +216,8 @@ impl Descriptor {
         if !self.is_declarative() {
             return Ok(());
         }
-        if !self.filesystems.is_empty() || !self.library.is_empty() {
-            return Err(
-                "a declarative package has no library and declares no filesystems".to_owned(),
-            );
+        if !self.library.is_empty() {
+            return Err("a declarative package has no library".to_owned());
         }
         for analyzer in &self.analyzers {
             validate_analyzer(self, analyzer)

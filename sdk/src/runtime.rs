@@ -8,7 +8,7 @@ use std::{
     ffi::c_void,
     panic::{catch_unwind, AssertUnwindSafe},
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, Ordering},
         Arc, Mutex, MutexGuard, PoisonError,
     },
 };
@@ -17,17 +17,13 @@ use rmpv::Value;
 
 use crate::{
     abi::{self, Buffer, Bytes, HostApiV1, PluginApiV1},
-    filesystem::{FsNode, Probe},
     host::{Context, HostConnection, LogLevel},
     plugin::PackageInfo,
     protocol::{self, method, Hello, RunStart},
     run::Run,
     schema::RecordSchema,
-    value, Error, Plugin, Result, Source, Volume,
+    value, Error, Plugin, Result,
 };
-
-/// Probed sources kept for the following `fs.open`.
-const MAX_CACHED_SOURCES: usize = 16;
 
 /// Exports `$constructor: fn() -> Plugin` as the plugin entry point
 /// [`crate::abi::ENTRY_SYMBOL`]. Use it once per plugin library. The
@@ -99,13 +95,6 @@ pub unsafe fn entry(
 enum Method {
     Shutdown,
     RunStart,
-    Probe,
-    Open,
-    Close,
-    Children,
-    ChildrenPage,
-    Stat,
-    ReadRange,
 }
 
 impl Method {
@@ -113,13 +102,6 @@ impl Method {
         Some(match name {
             method::SHUTDOWN => Self::Shutdown,
             method::RUN_START => Self::RunStart,
-            "fs.probe" => Self::Probe,
-            "fs.open" => Self::Open,
-            "fs.close" => Self::Close,
-            "fs.children" => Self::Children,
-            "fs.children_page" => Self::ChildrenPage,
-            "fs.stat" => Self::Stat,
-            "fs.read_range" => Self::ReadRange,
             _ => return None,
         })
     }
@@ -134,10 +116,6 @@ struct Instance {
     /// The sources each analyzer reads, by analyzer id.
     reads: HashMap<String, Arc<HashSet<String>>>,
     host: HostConnection,
-    sources: Mutex<HashMap<String, Source>>,
-    selected_parsers: Mutex<HashMap<String, usize>>,
-    sessions: Mutex<HashMap<String, Arc<Box<dyn Volume>>>>,
-    next_session: AtomicU64,
     calls: Mutex<HashMap<u64, Arc<AtomicBool>>>,
 }
 
@@ -150,10 +128,6 @@ impl Instance {
             plugin,
             package,
             host,
-            sources: Mutex::default(),
-            selected_parsers: Mutex::default(),
-            sessions: Mutex::default(),
-            next_session: AtomicU64::new(1),
             calls: Mutex::default(),
         }
     }
@@ -174,7 +148,7 @@ impl Instance {
         let context = Context::new(self.host, cancelled);
         match method {
             Method::RunStart => self.run(&context, protocol::decode(params)?),
-            method => self.dispatch_value(method, &value::decode(params)?),
+            Method::Shutdown => Ok(Value::Nil),
         }
     }
 
@@ -214,158 +188,10 @@ impl Instance {
         })
     }
 
-    fn dispatch_value(&self, method: Method, params: &Value) -> Result<Value> {
-        match method {
-            Method::Shutdown => {
-                self.close_sessions();
-                Ok(Value::Nil)
-            }
-            Method::Probe => self.probe(value::required_str(params, "source_id")?),
-            Method::Open => self.open(
-                value::required_str(params, "source_id")?,
-                value::get(params, "options").unwrap_or(&Value::Nil),
-            ),
-            Method::Close => {
-                let volume =
-                    lock(&self.sessions).remove(value::required_str(params, "session_id")?);
-                if let Some(volume) = volume {
-                    volume.close();
-                }
-                Ok(Value::Nil)
-            }
-            Method::Children | Method::ChildrenPage | Method::Stat | Method::ReadRange => {
-                self.browse(method, params)
-            }
-            Method::RunStart => Err(Error::new(
-                "METHOD_NOT_FOUND",
-                "run.start is dispatched separately",
-            )),
-        }
-    }
-
-    fn probe(&self, source_id: &str) -> Result<Value> {
-        let Some(first) = self.plugin.parsers.first() else {
-            return Err(no_parser());
-        };
-        let source = self.source(source_id)?;
-        let mut best: Option<(usize, Probe)> = None;
-        for (index, parser) in self.plugin.parsers.iter().enumerate() {
-            let probe = parser.probe(&source)?;
-            let best_confidence = best.as_ref().map_or(0.0, |(_, best)| best.confidence);
-            if probe.confidence > best_confidence {
-                best = Some((index, probe));
-            }
-        }
-        // A probe without a match still names a declared filesystem, so the
-        // host can tell "no match" from "undeclared filesystem".
-        let (filesystem, probe) = match best {
-            Some((index, probe)) => {
-                lock(&self.selected_parsers).insert(source_id.to_owned(), index);
-                (self.plugin.parsers[index].filesystem(), probe)
-            }
-            None => (first.filesystem(), Probe::no_match()),
-        };
-        Ok(value::map([
-            ("filesystem", Value::from(filesystem)),
-            ("confidence", Value::from(probe.confidence)),
-            ("label", value::optional_string(probe.label.as_deref())),
-        ]))
-    }
-
-    fn open(&self, source_id: &str, options: &Value) -> Result<Value> {
-        if self.plugin.parsers.is_empty() {
-            return Err(no_parser());
-        }
-        let cached = lock(&self.sources).remove(source_id);
-        let source = match cached {
-            Some(source) => source,
-            None => Source::open(self.host, source_id)?,
-        };
-        let parser_index = lock(&self.selected_parsers)
-            .get(source_id)
-            .copied()
-            .filter(|index| *index < self.plugin.parsers.len())
-            .unwrap_or(0);
-        let volume = self.plugin.parsers[parser_index].open(source, options)?;
-        let root_node = volume.root_node().to_owned();
-        let session_id = format!(
-            "session-{}",
-            self.next_session.fetch_add(1, Ordering::Relaxed)
-        );
-        lock(&self.sessions).insert(session_id.clone(), Arc::new(volume));
-        Ok(value::map([
-            ("session_id", Value::from(session_id)),
-            ("root_node", Value::from(root_node)),
-        ]))
-    }
-
-    fn browse(&self, method: Method, params: &Value) -> Result<Value> {
-        let session_id = value::required_str(params, "session_id")?;
-        let volume = lock(&self.sessions)
-            .get(session_id)
-            .cloned()
-            .ok_or_else(|| Error::new("INVALID_SESSION", "filesystem session does not exist"))?;
-        let node_id = value::required_str(params, "node_id")?;
-        match method {
-            Method::Children => Ok(Value::Array(
-                volume
-                    .children(node_id)?
-                    .iter()
-                    .map(FsNode::to_value)
-                    .collect(),
-            )),
-            Method::ChildrenPage => {
-                let limit =
-                    usize::try_from(value::required_u64(params, "limit")?).unwrap_or(usize::MAX);
-                let cursor = value::optional_str(params, "cursor");
-                Ok(volume.children_page(node_id, limit, cursor)?.to_value())
-            }
-            Method::Stat => Ok(volume.stat(node_id)?.to_value()),
-            Method::ReadRange => {
-                let offset = value::required_u64(params, "offset")?;
-                let length = usize::try_from(value::required_u64(params, "length")?)
-                    .map_err(|_| Error::invalid_params("length does not fit this host"))?;
-                Ok(Value::Binary(volume.read(node_id, offset, length)?))
-            }
-            Method::Shutdown | Method::RunStart | Method::Probe | Method::Open | Method::Close => {
-                Err(Error::new(
-                    "METHOD_NOT_FOUND",
-                    "not a filesystem session method",
-                ))
-            }
-        }
-    }
-
-    fn source(&self, source_id: &str) -> Result<Source> {
-        if let Some(source) = lock(&self.sources).get(source_id) {
-            return Ok(source.clone());
-        }
-        let source = Source::open(self.host, source_id)?;
-        let mut sources = lock(&self.sources);
-        if sources.len() >= MAX_CACHED_SOURCES {
-            sources.clear();
-        }
-        sources.insert(source_id.to_owned(), source.clone());
-        Ok(source)
-    }
-
     fn cancel(&self, call_id: u64) {
         if let Some(cancelled) = lock(&self.calls).get(&call_id) {
             cancelled.store(true, Ordering::Release);
         }
-    }
-
-    fn close_sessions(&self) {
-        let sessions = std::mem::take(&mut *lock(&self.sessions));
-        for volume in sessions.into_values() {
-            volume.close();
-        }
-    }
-}
-
-impl Drop for Instance {
-    fn drop(&mut self) {
-        self.close_sessions();
     }
 }
 
@@ -383,10 +209,6 @@ impl Drop for CallRegistration<'_> {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn no_parser() -> Error {
-    Error::new("NO_PARSER", "no filesystem parser registered")
 }
 
 /// # Safety

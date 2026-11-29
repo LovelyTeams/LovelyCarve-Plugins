@@ -70,7 +70,6 @@ pub mod detector;
 mod error;
 mod fields;
 mod file;
-mod filesystem;
 pub mod glob;
 mod host;
 pub mod icon;
@@ -84,7 +83,6 @@ mod run;
 pub mod runtime;
 pub mod schema;
 pub mod services;
-mod source;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod text;
@@ -98,10 +96,6 @@ pub use detector::Detector;
 pub use error::{Error, Result};
 pub use fields::{Blob, FileLocation, Geo, RecordRef, Url};
 pub use file::{FileReader, FileRef, MaterializedFile};
-pub use filesystem::{
-    Attributes, FileSystemParser, FsNode, FsStat, NodeKind as FsNodeKind, NodePage, Probe,
-    Timestamps as FsTimestamps, Volume,
-};
 pub use host::{Context, LogLevel};
 #[cfg(feature = "derive")]
 pub use lovelycarve_plugin_derive::{Reads, Record};
@@ -115,5 +109,4 @@ pub use schema::{
     FieldKind, FieldSchema, MediaLayout, MessageLayout, PropertyLayout, RecordSchema,
 };
 pub use services::{FromSqlValue, Params, Plist, Registry, Sqlite, SqliteRow, TextReader};
-pub use source::{Source, MAX_HOST_READ};
 pub use view::{Node, NodeKind, View};

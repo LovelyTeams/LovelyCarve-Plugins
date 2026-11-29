@@ -5,13 +5,10 @@ use std::{
 
 use crate::{
     analyzer::Analyzer,
-    descriptor::{
-        Descriptor, FilesystemDescriptor, Permission, PluginRequirement, Requirements, FORMAT,
-    },
+    descriptor::{Descriptor, Permission, PluginRequirement, Requirements, FORMAT},
     detector::Detector,
     record::{profile_fact_schema, Record},
     schema::RecordSchema,
-    FileSystemParser,
 };
 
 /// SDK version written into every descriptor.
@@ -51,7 +48,6 @@ pub struct Plugin {
     pub(crate) records: Vec<RecordSchema>,
     pub(crate) analyzers: Vec<Analyzer>,
     detectors: Vec<Detector>,
-    pub(crate) parsers: Vec<Box<dyn FileSystemParser>>,
     /// Record types registered twice with different schemas.
     conflicts: Vec<String>,
     /// The SDK a declarative package was built with, which the shared
@@ -75,7 +71,6 @@ impl Plugin {
             records: vec![profile_fact_schema()],
             analyzers: Vec::new(),
             detectors: Vec::new(),
-            parsers: Vec::new(),
             conflicts: Vec::new(),
             sdk: None,
         }
@@ -167,11 +162,6 @@ impl Plugin {
         self
     }
 
-    pub fn filesystem(mut self, parser: impl FileSystemParser + 'static) -> Self {
-        self.parsers.push(Box::new(parser));
-        self
-    }
-
     fn register(&mut self, schema: RecordSchema) {
         match self
             .records
@@ -220,14 +210,6 @@ impl Plugin {
                 .detectors
                 .iter()
                 .map(|detector| detector.descriptor().clone())
-                .collect(),
-            filesystems: self
-                .parsers
-                .iter()
-                .map(|parser| FilesystemDescriptor {
-                    id: parser.filesystem().to_owned(),
-                    priority: parser.priority(),
-                })
                 .collect(),
             records: self.records.clone(),
             hash: String::new(),

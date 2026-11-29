@@ -153,7 +153,7 @@ pub struct HostApiV1 {
 /// Fills `out` with the MessagePack `plugin.hello` params:
 /// `{protocol, descriptor}`.
 pub type PluginDescribeFn = unsafe extern "C" fn(instance: *mut c_void, out: *mut Buffer) -> i32;
-/// Host → plugin call (`run.start`, `fs.*`, `plugin.shutdown`). Blocks
+/// Host → plugin call (`run.start`, `plugin.shutdown`). Blocks
 /// until the method finishes; `call_id` is unique among in-flight calls.
 pub type PluginCallFn = unsafe extern "C" fn(
     instance: *mut c_void,
