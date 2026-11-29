@@ -6,6 +6,7 @@ use std::{
 use crate::{
     analyzer::Analyzer,
     descriptor::{Descriptor, FilesystemDescriptor, Permission, Requirements, FORMAT},
+    detector::Detector,
     record::{profile_fact_schema, Record},
     schema::RecordSchema,
     FileSystemParser,
@@ -46,6 +47,7 @@ pub struct Plugin {
     pub(crate) icon: String,
     pub(crate) records: Vec<RecordSchema>,
     pub(crate) analyzers: Vec<Analyzer>,
+    detectors: Vec<Detector>,
     pub(crate) parsers: Vec<Box<dyn FileSystemParser>>,
     /// Record types registered twice with different schemas.
     conflicts: Vec<String>,
@@ -65,6 +67,7 @@ impl Plugin {
             icon: String::new(),
             records: vec![profile_fact_schema()],
             analyzers: Vec::new(),
+            detectors: Vec::new(),
             parsers: Vec::new(),
             conflicts: Vec::new(),
         }
@@ -139,6 +142,13 @@ impl Plugin {
         self
     }
 
+    /// Adds a detector: the rule that finds targets of its kind for
+    /// analyzers ([`crate::detector`]).
+    pub fn detector(mut self, detector: Detector) -> Self {
+        self.detectors.push(detector);
+        self
+    }
+
     pub fn filesystem(mut self, parser: impl FileSystemParser + 'static) -> Self {
         self.parsers.push(Box::new(parser));
         self
@@ -179,6 +189,11 @@ impl Plugin {
                 .analyzers
                 .iter()
                 .map(|analyzer| analyzer.descriptor.clone())
+                .collect(),
+            detectors: self
+                .detectors
+                .iter()
+                .map(|detector| detector.descriptor().clone())
                 .collect(),
             filesystems: self
                 .parsers

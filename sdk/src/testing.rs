@@ -26,12 +26,13 @@ use rmpv::Value;
 
 use crate::{
     abi::{self, Buffer, Bytes, HostApiV1, PluginApiV1},
-    descriptor::Descriptor,
+    descriptor::{system_kind, Descriptor, EVIDENCE_TARGET, FILE_TARGET},
+    detector::DirectoryTree,
     glob::Glob,
     protocol::{
         self, method, EmitAck, EmitBatch, FileHandleId, FileInfo, FileRead, FileReadv, FindPage,
         Hello, Lease, MountInfo, NodeInfo, NodePage, RunFinish, RunProgress, RunStart, RunWarn,
-        SystemInfo, Target, Timestamps, ViewFind, ViewInfo, ViewList, ViewPath,
+        SystemInfo, TargetInfo, Timestamps, ViewFind, ViewInfo, ViewList, ViewPath,
     },
     record::{Severity, SourceRef},
     schema::RecordSchema,
@@ -50,6 +51,13 @@ pub enum Fixture {
     },
     /// Volumes of an evidence item: `(volume key, directory)`.
     Evidence(Vec<(String, PathBuf)>),
+    /// A target of `kind` found in a system or evidence fixture, at the
+    /// view path `root` ([`Fixture::target`]).
+    Target {
+        kind: String,
+        on: Box<Fixture>,
+        root: String,
+    },
     /// Local files as the run's inputs.
     Files(Vec<PathBuf>),
 }
@@ -83,6 +91,37 @@ impl Fixture {
     pub fn files(paths: &[&Path]) -> Self {
         Self::Files(paths.iter().map(|path| path.to_path_buf()).collect())
     }
+
+    /// A target of `kind` (`app.chrome`) in this system or evidence
+    /// fixture, at the view path `root`: what a detector would find there
+    /// ([`Harness::detect`]).
+    pub fn target(self, kind: &str, root: &str) -> Self {
+        Self::Target {
+            kind: kind.to_owned(),
+            on: Box::new(self),
+            root: root.trim_matches('/').to_owned(),
+        }
+    }
+
+    /// The kind of target the fixture is (`os.linux`, `evidence`,
+    /// `app.chrome`, `file`).
+    pub fn kind(&self) -> String {
+        match self {
+            Self::System { family, .. } => system_kind(family),
+            Self::Evidence(_) => EVIDENCE_TARGET.to_owned(),
+            Self::Target { kind, .. } => kind.clone(),
+            Self::Files(_) => FILE_TARGET.to_owned(),
+        }
+    }
+}
+
+/// A target one of the plugin's detectors found in a fixture.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FoundTarget {
+    pub kind: String,
+    /// Its directory in the fixture's view.
+    pub root: String,
+    pub label: String,
 }
 
 /// One emitted record, with values by field id.
@@ -317,10 +356,14 @@ impl Harness {
             .analyzer(analyzer)
             .map(|analyzer| analyzer.inputs.clone())
             .unwrap_or_default();
-        let patterns: Vec<String> = match fixture {
+        let patterns: Vec<String> = match &fixture {
             Fixture::Evidence(_) => declared
                 .iter()
                 .map(|pattern| format!("*/{pattern}"))
+                .collect(),
+            Fixture::Target { root, .. } => declared
+                .iter()
+                .map(|pattern| format!("{root}/{pattern}"))
                 .collect(),
             Fixture::System { .. } | Fixture::Files(_) => declared,
         };
@@ -345,12 +388,13 @@ impl Harness {
             .analyzer(analyzer)
             .map(|analyzer| analyzer.emits.iter().cloned().collect())
             .unwrap_or_default();
-        let (target, files) = host.prepare(&fixture, inputs)?;
+        let prepared = host.prepare(&fixture, inputs)?;
         let start = RunStart {
             run_id: "run-test".to_owned(),
             analyzer: analyzer.to_owned(),
-            target,
-            inputs: files,
+            target: prepared.target,
+            view: prepared.view,
+            inputs: prepared.inputs,
             options,
             profile,
             locale: "zh-CN".to_owned(),
@@ -377,6 +421,42 @@ impl Harness {
         output.summary = finish.summary;
         Ok(output)
     }
+
+    /// The targets the plugin's detectors find in a system or evidence
+    /// fixture, by the rules the host applies
+    /// ([`crate::detector::DetectorDescriptor::find`]), in detector order.
+    pub fn detect(&self, fixture: &Fixture) -> Result<Vec<FoundTarget>> {
+        let (parent, _) = self.host.mount(fixture)?;
+        let mut found = Vec::new();
+        for detector in &self.descriptor().detectors {
+            if !detector.looks_in(&parent.kind) {
+                continue;
+            }
+            for target in detector.find(&*self.host).found {
+                found.push(FoundTarget {
+                    kind: detector.kind.clone(),
+                    root: target.path,
+                    label: target.label,
+                });
+            }
+        }
+        Ok(found)
+    }
+}
+
+impl DirectoryTree for FixtureHost {
+    fn directories(&self, path: &str) -> Vec<String> {
+        self.list(path)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|node| node.kind == "dir")
+            .map(|node| node.name)
+            .collect()
+    }
+
+    fn exists(&self, path: &str) -> bool {
+        self.stat(path).is_ok_and(|node| node.is_some())
+    }
 }
 
 impl Drop for Harness {
@@ -402,10 +482,17 @@ struct FixtureHost {
     output: Mutex<TestRun>,
 }
 
+/// What one fixture run looks at.
+struct Prepared {
+    target: TargetInfo,
+    view: Option<ViewInfo>,
+    inputs: Vec<FileInfo>,
+}
+
 impl FixtureHost {
-    fn prepare(&self, fixture: &Fixture, inputs: &[&str]) -> Result<(Target, Vec<FileInfo>)> {
-        lock(&self.files).clear();
-        let (mounts, view) = match fixture {
+    /// Mounts the fixture's view and names its target.
+    fn mount(&self, fixture: &Fixture) -> Result<(TargetInfo, Option<ViewInfo>)> {
+        let (mounts, target, view) = match fixture {
             Fixture::System {
                 family,
                 root,
@@ -423,19 +510,28 @@ impl FixtureHost {
                         directory: directory.clone(),
                     });
                 }
+                let id = format!("{family}@part:0");
+                let label = format!("{family} fixture");
                 let view = ViewInfo {
                     view_id: "view-test".to_owned(),
-                    label: format!("{family} fixture"),
+                    label: label.clone(),
                     system: Some(SystemInfo {
-                        id: format!("{family}@part:0"),
+                        id: id.clone(),
                         family: family.clone(),
-                        product: format!("{family} fixture"),
+                        product: label.clone(),
                         version: None,
                         root: "part:0".to_owned(),
                     }),
                     mounts: table.iter().map(mount_info).collect(),
                 };
-                (table, Some(Target::System { view }))
+                let target = TargetInfo {
+                    kind: system_kind(family),
+                    id,
+                    label,
+                    parent: None,
+                    root: String::new(),
+                };
+                (table, target, view)
             }
             Fixture::Evidence(volumes) => {
                 let table: Vec<ViewMount> = volumes
@@ -452,17 +548,62 @@ impl FixtureHost {
                     system: None,
                     mounts: table.iter().map(mount_info).collect(),
                 };
-                (table, Some(Target::Evidence { view }))
+                let target = TargetInfo {
+                    kind: EVIDENCE_TARGET.to_owned(),
+                    id: String::new(),
+                    label: view.label.clone(),
+                    parent: None,
+                    root: String::new(),
+                };
+                (table, target, view)
+            }
+            Fixture::Target { kind, on, root } => {
+                let (parent, view) = self.mount(on)?;
+                let Some((_, mount, relative)) = self.resolve(root)? else {
+                    return Err(Error::not_found(root.clone()));
+                };
+                let target = TargetInfo {
+                    kind: kind.clone(),
+                    id: format!("{kind}@{}/{relative}", mount.root),
+                    label: format!("{kind} {root}"),
+                    parent: (!parent.id.is_empty()).then_some(parent.id),
+                    root: root.clone(),
+                };
+                return Ok((target, view));
             }
             Fixture::Files(paths) => {
-                let files = paths
-                    .iter()
-                    .map(|path| self.register(path, None, "files", path_name(path)))
-                    .collect::<Result<Vec<_>>>()?;
-                return Ok((Target::Files, files));
+                let label = paths
+                    .first()
+                    .map(|path| path_name(path))
+                    .unwrap_or_default();
+                let target = TargetInfo {
+                    kind: FILE_TARGET.to_owned(),
+                    id: format!("file:{label}"),
+                    label,
+                    parent: None,
+                    root: String::new(),
+                };
+                return Ok((target, None));
             }
         };
         *lock(&self.mounts) = mounts;
+        Ok((target, Some(view)))
+    }
+
+    fn prepare(&self, fixture: &Fixture, inputs: &[&str]) -> Result<Prepared> {
+        lock(&self.files).clear();
+        let (target, view) = self.mount(fixture)?;
+        if let Fixture::Files(paths) = fixture {
+            let inputs = paths
+                .iter()
+                .map(|path| self.register(path, None, "files", path_name(path)))
+                .collect::<Result<Vec<_>>>()?;
+            return Ok(Prepared {
+                target,
+                view,
+                inputs,
+            });
+        }
         let mut files = Vec::new();
         if !inputs.is_empty() {
             let globs = inputs
@@ -473,7 +614,11 @@ impl FixtureHost {
                 files.push(self.open(&path)?.ok_or_else(|| Error::not_found(path))?);
             }
         }
-        Ok((view.unwrap_or(Target::Files), files))
+        Ok(Prepared {
+            target,
+            view,
+            inputs: files,
+        })
     }
 
     /// The local path and owning mount of a view path.
@@ -1226,5 +1371,103 @@ mod tests {
             .run("missing", Fixture::files(&[]))
             .expect_err("unknown analyzer");
         assert_eq!(error.code, "INVALID_ANALYZER");
+    }
+
+    #[derive(Record)]
+    #[record(id = "test.profile", label = "配置", icon = "icons/example.svg")]
+    struct DemoProfile {
+        #[field(label = "名称", key)]
+        name: String,
+        #[field(label = "目标")]
+        target: String,
+    }
+
+    fn profile(run: &Run) -> Result<()> {
+        let view = run.require_view()?;
+        let prefs = run.target_path("prefs.json");
+        if !view.exists(&prefs)? {
+            return Err(Error::not_found(prefs));
+        }
+        for input in run.inputs() {
+            run.record(&DemoProfile {
+                name: input.read_text(64)?.trim().to_owned(),
+                target: run.target().kind.clone(),
+            })
+            .from(input)
+            .emit()?;
+        }
+        Ok(())
+    }
+
+    fn detecting_plugin() -> Plugin {
+        Plugin::new("org.test.detecting")
+            .name("探测")
+            .icon(crate::icon::EXAMPLE_ICON)
+            .detector(
+                crate::Detector::new("app.demo")
+                    .on("os.linux")
+                    .roots(["home/*/.demo/*"])
+                    .marker("prefs.json")
+                    .label("Demo {1}/{2}"),
+            )
+            .detector(
+                crate::Detector::new("app.windows_only")
+                    .on("os.windows")
+                    .roots(["Users/*"])
+                    .label("Windows {1}"),
+            )
+            .analyzer(
+                Analyzer::new("profile", profile)
+                    .label("配置")
+                    .target("app.demo")
+                    .inputs(["prefs.json"])
+                    .emits::<DemoProfile>(),
+            )
+    }
+
+    #[test]
+    fn detectors_find_targets_and_analyzers_run_under_their_root() {
+        let root = tempfile::tempdir().expect("root");
+        write(
+            &root.path().join("home/kali/.demo/main/prefs.json"),
+            "main\n",
+        );
+        write(
+            &root.path().join("home/kali/.demo/old/notes.txt"),
+            "no marker",
+        );
+        write(
+            &root.path().join("home/root/.demo/work/prefs.json"),
+            "work\n",
+        );
+        let harness = Harness::new(detecting_plugin);
+        assert_eq!(harness.descriptor().detectors.len(), 2);
+        let system = Fixture::system("linux", root.path());
+        let found = harness.detect(&system).expect("detect");
+        assert_eq!(
+            found,
+            vec![
+                FoundTarget {
+                    kind: "app.demo".to_owned(),
+                    root: "home/kali/.demo/main".to_owned(),
+                    label: "Demo kali/main".to_owned(),
+                },
+                FoundTarget {
+                    kind: "app.demo".to_owned(),
+                    root: "home/root/.demo/work".to_owned(),
+                    label: "Demo root/work".to_owned(),
+                },
+            ]
+        );
+        let target = system.target("app.demo", &found[0].root);
+        assert_eq!(target.kind(), "app.demo");
+        let run = harness.run("profile", target).expect("run");
+        assert_eq!(
+            run.of_type("test.profile")
+                .iter()
+                .map(|record| (record.text("name"), record.text("target")))
+                .collect::<Vec<_>>(),
+            vec![(Some("main"), Some("app.demo"))]
+        );
     }
 }

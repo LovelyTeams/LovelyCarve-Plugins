@@ -8,8 +8,10 @@
 //! ([`descriptor`]), which is all LovelyCarve reads before it runs the
 //! plugin.
 //!
-//! An analyzer does one thing on one kind of target and emits records as it
-//! goes. Declare each record type with `#[derive(Record)]`; the plugin and
+//! An analyzer does one thing on one kind of target — an identified system
+//! (`os.linux`), a kind a [`Detector`] finds (`app.chrome`), the evidence or
+//! the selected files — and emits records as it goes. Declare each record
+//! type with `#[derive(Record)]`; the plugin and
 //! every record type carry an SVG icon compiled into the library
 //! ([`icon`]):
 //!
@@ -62,6 +64,7 @@ mod analyzer;
 #[cfg(feature = "loader")]
 pub mod bridge;
 pub mod descriptor;
+pub mod detector;
 mod error;
 mod file;
 mod filesystem;
@@ -86,6 +89,7 @@ pub mod wire;
 
 pub use analyzer::{Analyze, Analyzer, AnalyzerOption};
 pub use descriptor::{OptionValue, Permission};
+pub use detector::Detector;
 pub use error::{Error, Result};
 pub use file::{FileReader, FileRef, MaterializedFile};
 pub use filesystem::{
@@ -96,7 +100,7 @@ pub use host::{Context, LogLevel};
 #[cfg(feature = "derive")]
 pub use lovelycarve_plugin_derive::Record;
 pub use plugin::{PackageInfo, Plugin, SDK_VERSION};
-pub use protocol::{MountInfo, SystemInfo, Timestamps};
+pub use protocol::{MountInfo, SystemInfo, TargetInfo, Timestamps};
 pub use record::{DynamicRecord, FieldType, Json, Record, Severity, SourceRef, Timestamp};
 pub use rmpv::Value;
 pub use run::{Emit, Options, Profile, Run};

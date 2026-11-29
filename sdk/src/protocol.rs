@@ -69,9 +69,16 @@ pub struct HostHello {
 pub struct RunStart {
     pub run_id: String,
     pub analyzer: String,
-    pub target: Target,
+    /// What the run analyzes.
+    pub target: TargetInfo,
+    /// The view the target is read through: the system's view for a system
+    /// and for a target found on one, the evidence view for the evidence and
+    /// for a target found there; none for a file run.
+    #[serde(default)]
+    pub view: Option<ViewInfo>,
     /// Files the host resolved for the run: the selected file of a `file`
-    /// run, or the matches of the analyzer's declared inputs.
+    /// run, or the matches of the analyzer's declared inputs (under the
+    /// target's `root`).
     #[serde(default)]
     pub inputs: Vec<FileInfo>,
     #[serde(default)]
@@ -84,17 +91,22 @@ pub struct RunStart {
     pub locale: String,
 }
 
-/// What a run looks at.
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Target {
-    /// The run's inputs are the files to analyze.
-    Files,
-    /// One detected operating system, its volumes mounted in one tree.
-    System { view: ViewInfo },
-    /// Every volume of the evidence, each a top-level directory named by
-    /// its volume key.
-    Evidence { view: ViewInfo },
+/// What a run analyzes.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct TargetInfo {
+    /// `os.linux`, `app.chrome`, `evidence` or `file`.
+    pub kind: String,
+    /// Stable within the evidence: `linux@part:2` for a system,
+    /// `app.chrome@part:3/Users/alice/…/Default` for a target a detector
+    /// found, the node id of a file; empty for the evidence.
+    pub id: String,
+    pub label: String,
+    /// The target this one was found on (a found target's system).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    /// The target's directory in the view; empty for the view root.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub root: String,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -351,25 +363,30 @@ mod tests {
     fn payloads_round_trip_through_bytes_and_values() {
         let start = RunStart {
             run_id: "run-1".to_owned(),
-            analyzer: "base".to_owned(),
-            target: Target::System {
-                view: ViewInfo {
-                    view_id: "view-1".to_owned(),
-                    label: "Kali".to_owned(),
-                    system: Some(SystemInfo {
-                        id: "linux@part:0".to_owned(),
-                        family: "linux".to_owned(),
-                        product: "Kali GNU/Linux".to_owned(),
-                        version: Some("2024.1".to_owned()),
-                        root: "part:0".to_owned(),
-                    }),
-                    mounts: vec![MountInfo {
-                        path: String::new(),
-                        root: "part:0".to_owned(),
-                        source: "root".to_owned(),
-                    }],
-                },
+            analyzer: "history".to_owned(),
+            target: TargetInfo {
+                kind: "app.chrome".to_owned(),
+                id: "app.chrome@part:0/home/kali/.config/google-chrome/Default".to_owned(),
+                label: "Chrome kali/Default".to_owned(),
+                parent: Some("linux@part:0".to_owned()),
+                root: "home/kali/.config/google-chrome/Default".to_owned(),
             },
+            view: Some(ViewInfo {
+                view_id: "view-1".to_owned(),
+                label: "Kali".to_owned(),
+                system: Some(SystemInfo {
+                    id: "linux@part:0".to_owned(),
+                    family: "linux".to_owned(),
+                    product: "Kali GNU/Linux".to_owned(),
+                    version: Some("2024.1".to_owned()),
+                    root: "part:0".to_owned(),
+                }),
+                mounts: vec![MountInfo {
+                    path: String::new(),
+                    root: "part:0".to_owned(),
+                    source: "root".to_owned(),
+                }],
+            }),
             inputs: Vec::new(),
             options: BTreeMap::from([(
                 "items".to_owned(),
@@ -382,8 +399,19 @@ mod tests {
         assert_eq!(decode::<RunStart>(&bytes).expect("decode"), start);
         let value = to_value(&start).expect("value");
         assert_eq!(from_value::<RunStart>(value).expect("from value"), start);
-        let files = encode(&Target::Files).expect("files");
-        assert_eq!(decode::<Target>(&files).expect("files"), Target::Files);
+        let files = RunStart {
+            target: TargetInfo {
+                kind: "file".to_owned(),
+                id: "ntfs:part:0:42".to_owned(),
+                label: "mail.eml".to_owned(),
+                parent: None,
+                root: String::new(),
+            },
+            view: None,
+            ..start
+        };
+        let bytes = encode(&files).expect("files");
+        assert_eq!(decode::<RunStart>(&bytes).expect("files"), files);
     }
 
     #[test]

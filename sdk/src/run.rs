@@ -11,7 +11,7 @@ use crate::{
     file::FileRef,
     host::LogLevel,
     protocol::{
-        self, method, EmitAck, RunFinish, RunProgress, RunStart, RunWarn, SystemInfo, Target,
+        self, method, EmitAck, RunFinish, RunProgress, RunStart, RunWarn, SystemInfo, TargetInfo,
         WireRecord,
     },
     record::{DynamicRecord, Record, Severity, SourceRef, PROFILE_FACT},
@@ -113,6 +113,7 @@ pub struct Run {
     context: Context,
     run_id: String,
     analyzer: String,
+    target: TargetInfo,
     view: Option<View>,
     inputs: Vec<FileRef>,
     options: Options,
@@ -132,12 +133,7 @@ impl Run {
         schemas: Arc<HashMap<String, RecordSchema>>,
         emits: Arc<HashSet<String>>,
     ) -> Self {
-        let view = match start.target {
-            Target::Files => None,
-            Target::System { view } | Target::Evidence { view } => {
-                Some(View::new(context.clone(), view))
-            }
-        };
+        let view = start.view.map(|view| View::new(context.clone(), view));
         Self {
             inputs: start
                 .inputs
@@ -146,6 +142,7 @@ impl Run {
                 .collect(),
             run_id: start.run_id,
             analyzer: start.analyzer,
+            target: start.target,
             view,
             options: Options::new(start.options),
             profile: Profile::new(start.profile),
@@ -166,7 +163,25 @@ impl Run {
         &self.analyzer
     }
 
-    /// The system or evidence view; `None` for a run over files.
+    /// What the run analyzes: its kind (`os.linux`, `app.chrome`, `evidence`,
+    /// `file`), id, label, parent and root in the view.
+    pub fn target(&self) -> &TargetInfo {
+        &self.target
+    }
+
+    /// `relative` under the target's directory in the view (the view root
+    /// for a system or the evidence): `run.target_path("History")`.
+    pub fn target_path(&self, relative: &str) -> String {
+        let root = self.target.root.trim_matches('/');
+        let relative = relative.trim_matches('/');
+        match (root.is_empty(), relative.is_empty()) {
+            (true, _) => relative.to_owned(),
+            (false, true) => root.to_owned(),
+            (false, false) => format!("{root}/{relative}"),
+        }
+    }
+
+    /// The view the target is read through; `None` for a run over files.
     pub fn view(&self) -> Option<&View> {
         self.view.as_ref()
     }
@@ -176,7 +191,7 @@ impl Run {
         self.view.as_ref().ok_or_else(|| {
             Error::new(
                 "INVALID_TARGET",
-                format!("analyzer {} needs a system or evidence view", self.analyzer),
+                format!("analyzer {} needs a view, not files", self.analyzer),
             )
         })
     }

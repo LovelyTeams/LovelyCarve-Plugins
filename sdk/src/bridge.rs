@@ -453,7 +453,14 @@ mod tests {
             let start = protocol::RunStart {
                 run_id: "run-1".to_owned(),
                 analyzer: "head".to_owned(),
-                target: protocol::Target::Files,
+                target: protocol::TargetInfo {
+                    kind: "file".to_owned(),
+                    id: "node-1".to_owned(),
+                    label: name.to_owned(),
+                    parent: None,
+                    root: String::new(),
+                },
+                view: None,
                 inputs: vec![protocol::FileInfo {
                     file_id: "file_1".to_owned(),
                     name: name.to_owned(),

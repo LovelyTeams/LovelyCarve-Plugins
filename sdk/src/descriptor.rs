@@ -20,6 +20,7 @@ use std::path::{Component, Path};
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    detector::{DetectorDescriptor, MAX_DETECTORS},
     glob::Glob,
     icon::validate_plugin_icons,
     record::PROFILE_FACT,
@@ -89,6 +90,9 @@ pub struct Descriptor {
     pub icon: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub analyzers: Vec<AnalyzerDescriptor>,
+    /// Rules that find targets on the evidence ([`crate::detector`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub detectors: Vec<DetectorDescriptor>,
     /// Filesystems the library parses (the frozen `fs.*` methods).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub filesystems: Vec<FilesystemDescriptor>,
@@ -144,7 +148,8 @@ pub struct AnalyzerDescriptor {
     pub id: String,
     /// Default (Chinese) display name.
     pub label: String,
-    /// What the analyzer runs on ([`TargetPattern`]): `os.linux`, `os.*`,
+    /// What the analyzer runs on ([`TargetPattern`]): an identified system
+    /// (`os.linux`, `os.*`), a kind a detector finds (`app.chrome`),
     /// `evidence` or `file`.
     pub target: String,
     /// Result tree category (`baseinfo`, …).
@@ -250,35 +255,78 @@ fn is_zero(value: &i32) -> bool {
     *value == 0
 }
 
-/// What an analyzer's `target` names.
+/// The target kind of the whole evidence item.
+pub const EVIDENCE_TARGET: &str = "evidence";
+/// The target kind of the files the user selected.
+pub const FILE_TARGET: &str = "file";
+/// The namespace of the operating systems the host identifies
+/// (`os.linux`); detectors cannot produce targets in it.
+pub const SYSTEM_NAMESPACE: &str = "os";
+
+/// The target kind of an operating system of `family` (`os.linux`).
+pub fn system_kind(family: &str) -> String {
+    format!("{SYSTEM_NAMESPACE}.{family}")
+}
+
+/// What an analyzer's `target` (or a detector's `on`) names.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TargetPattern<'a> {
     /// The whole evidence item, every volume as a top-level directory.
     Evidence,
     /// The files the user selected.
     File,
-    /// One detected operating system: a family (`os.linux`) or any
-    /// (`os.*`).
-    System { family: Option<&'a str> },
+    /// Targets of one kind (`os.linux`, `app.chrome`), or of every kind in a
+    /// namespace (`os.*`, `name: None`).
+    Kind {
+        namespace: &'a str,
+        name: Option<&'a str>,
+    },
 }
 
 impl<'a> TargetPattern<'a> {
     pub fn parse(target: &'a str) -> Result<Self, String> {
         match target {
-            "evidence" => Ok(Self::Evidence),
-            "file" => Ok(Self::File),
-            "os.*" => Ok(Self::System { family: None }),
-            _ => match target.strip_prefix("os.") {
-                Some(family) => {
-                    validate_identifier("system family", family)?;
-                    Ok(Self::System {
-                        family: Some(family),
-                    })
+            EVIDENCE_TARGET => Ok(Self::Evidence),
+            FILE_TARGET => Ok(Self::File),
+            _ => {
+                let Some((namespace, name)) = target.split_once('.') else {
+                    return Err(format!(
+                        "target {target:?} is not evidence, file or <namespace>.<kind> \
+                         (os.linux, os.*, app.chrome)"
+                    ));
+                };
+                validate_identifier("target namespace", namespace)?;
+                if name == "*" {
+                    return Ok(Self::Kind {
+                        namespace,
+                        name: None,
+                    });
                 }
-                None => Err(format!(
-                    "target {target:?} is not evidence, file, os.* or os.<family>"
-                )),
-            },
+                validate_identifier("target kind", name)?;
+                Ok(Self::Kind {
+                    namespace,
+                    name: Some(name),
+                })
+            }
+        }
+    }
+
+    /// Whether a target of `kind` (`os.linux`, `app.chrome`, `evidence`,
+    /// `file`) matches.
+    pub fn matches(&self, kind: &str) -> bool {
+        match *self {
+            Self::Evidence => kind == EVIDENCE_TARGET,
+            Self::File => kind == FILE_TARGET,
+            Self::Kind {
+                namespace,
+                name: None,
+            } => kind
+                .split_once('.')
+                .is_some_and(|(found, _)| found == namespace),
+            Self::Kind {
+                namespace,
+                name: Some(name),
+            } => kind.split_once('.') == Some((namespace, name)),
         }
     }
 }
@@ -288,15 +336,11 @@ impl AnalyzerDescriptor {
         TargetPattern::parse(&self.target)
     }
 
-    /// Whether the analyzer applies to an operating-system family.
-    pub fn applies_to_family(&self, family: &str) -> bool {
-        match self.target_pattern() {
-            Ok(TargetPattern::System { family: None }) => true,
-            Ok(TargetPattern::System {
-                family: Some(wanted),
-            }) => wanted.eq_ignore_ascii_case(family),
-            Ok(TargetPattern::Evidence | TargetPattern::File) | Err(_) => false,
-        }
+    /// Whether the analyzer runs on targets of `kind` (`os.linux`,
+    /// `app.chrome`).
+    pub fn applies_to(&self, kind: &str) -> bool {
+        self.target_pattern()
+            .is_ok_and(|pattern| pattern.matches(kind))
     }
 
     /// Whether a file analyzer accepts a file by name or MIME type.
@@ -347,7 +391,7 @@ impl AnalyzerDescriptor {
                     return Err("file analyzers run only when the user selects files".to_owned());
                 }
             }
-            TargetPattern::Evidence | TargetPattern::System { .. } => {
+            TargetPattern::Evidence | TargetPattern::Kind { .. } => {
                 if !self.extensions.is_empty() || !self.mime_types.is_empty() {
                     return Err("extensions and mime_types apply to file analyzers only".to_owned());
                 }
@@ -591,6 +635,16 @@ impl Descriptor {
                 .validate(&records)
                 .map_err(|message| format!("analyzer {}: {message}", analyzer.id))?;
         }
+        if self.detectors.len() > MAX_DETECTORS {
+            return Err(format!(
+                "a plugin declares at most {MAX_DETECTORS} detectors"
+            ));
+        }
+        for detector in &self.detectors {
+            detector
+                .validate()
+                .map_err(|message| format!("detector {}: {message}", detector.kind))?;
+        }
         let mut filesystems = HashSet::new();
         for filesystem in &self.filesystems {
             if filesystem.id.is_empty()
@@ -702,6 +756,7 @@ mod tests {
                 single_instance: true,
                 options: Vec::new(),
             }],
+            detectors: Vec::new(),
             filesystems: Vec::new(),
             records: vec![RecordSchema::new("demo.user", "用户")
                 .icon(crate::icon::EXAMPLE_ICON)
@@ -747,10 +802,27 @@ mod tests {
         assert!(target.validate().is_err());
         assert_eq!(
             TargetPattern::parse("os.*"),
-            Ok(TargetPattern::System { family: None })
+            Ok(TargetPattern::Kind {
+                namespace: "os",
+                name: None
+            })
         );
-        assert!(descriptor().analyzers[0].applies_to_family("linux"));
-        assert!(!descriptor().analyzers[0].applies_to_family("windows"));
+        assert!(TargetPattern::parse("os.Linux").is_err());
+        assert!(TargetPattern::parse("app.").is_err());
+        assert!(descriptor().analyzers[0].applies_to("os.linux"));
+        assert!(!descriptor().analyzers[0].applies_to("os.windows"));
+        // Any family the host identifies, without an allowlist.
+        let mut ios = descriptor();
+        ios.analyzers[0].target = "os.ios".to_owned();
+        ios.validate().expect("os.ios");
+        assert!(ios.analyzers[0].applies_to("os.ios"));
+        // Kinds a detector finds, one kind or a whole namespace.
+        let mut app = descriptor();
+        app.analyzers[0].target = "app.*".to_owned();
+        app.validate().expect("app.*");
+        assert!(app.analyzers[0].applies_to("app.chrome"));
+        assert!(!app.analyzers[0].applies_to("os.linux"));
+        assert!(!app.analyzers[0].applies_to("evidence"));
 
         let mut file = descriptor();
         file.analyzers[0].target = "file".to_owned();
