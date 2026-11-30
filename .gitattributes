@@ -1,0 +1,5 @@
+# Icons are compiled into the plugin libraries (include_str!), locales are
+# packed into every platform's package, and declarative package sources are
+# built into plugin.json: a CRLF checkout (core.autocrlf on Windows) would give
+# Windows builds other bytes than Linux and macOS ones. Check text out with LF.
+* text=auto eol=lf

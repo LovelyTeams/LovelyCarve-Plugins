@@ -131,6 +131,40 @@ fn a_package_builds_into_the_descriptor_the_executor_reports() {
 }
 
 #[test]
+fn packages_checked_out_with_crlf_build_the_same_descriptor() {
+    let built = |line_break: &str| {
+        let directory = tempfile::tempdir().expect("package");
+        package(directory.path(), PACKAGE);
+        let icon = format!("{ICON}{line_break}");
+        fs::write(directory.path().join("icons/plugin.svg"), &icon).expect("plugin icon");
+        fs::write(directory.path().join("icons/record.svg"), &icon).expect("record icon");
+        Source::load(directory.path())
+            .and_then(|source| source.descriptor())
+            .expect("descriptor")
+    };
+    let unix = built("\n");
+    assert_eq!(built("\r\n"), unix);
+    assert_eq!(unix.icon, format!("{ICON}\n"));
+}
+
+#[test]
+fn packages_an_earlier_sdk_built_from_crlf_icons_still_load() {
+    let mut built = descriptor_of(PACKAGE).expect("descriptor");
+    let icon = format!("{ICON}\r\n");
+    built.icon = icon.clone();
+    for schema in built
+        .records
+        .iter_mut()
+        .filter(|schema| schema.icon.is_some())
+    {
+        schema.icon = Some(icon.clone());
+    }
+    built.hash = built.compute_hash();
+    let plugin = plugin_of(&built).expect("plugin");
+    assert_eq!(plugin.descriptor_of("1.2.0", Some("MIT")), built);
+}
+
+#[test]
 fn rules_that_do_not_fit_the_record_are_refused() {
     let refused =
         |from: &str, to: &str| descriptor_of(&PACKAGE.replacen(from, to, 1)).expect_err("refused");

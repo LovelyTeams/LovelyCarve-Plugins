@@ -8,6 +8,11 @@
 //! record-type icons are kept with the stored
 //! schema, so results keep their icons after the plugin is removed.
 //!
+//! The builders store an icon with `\n` line breaks ([`canonical_icon`]), as
+//! an XML parser reads it anyway: a library built from a CRLF checkout
+//! (`core.autocrlf` on Windows) reports the same descriptor hash, and its
+//! record types the same schema hashes, as one built on Linux or macOS.
+//!
 //! LovelyCarve shows an icon as an image, never as markup of the page: a
 //! script would not run and an external reference would not load. The
 //! checks here keep icons to what renders that way — a standalone SVG
@@ -75,6 +80,18 @@ pub fn validate_plugin_icons(icon: &str, records: &[RecordSchema]) -> Result<(),
         ));
     }
     Ok(())
+}
+
+/// `svg` with every line break as `\n`: CRLF pairs and lone CRs become LF,
+/// the end-of-line handling an XML parser applies before it reads the
+/// document (XML 1.0 §2.11), so the icon renders the same.
+/// [`crate::Plugin::icon`], [`RecordSchema::icon`] and declarative packages
+/// store icons this way; the host takes descriptors as they are.
+pub fn canonical_icon(svg: String) -> String {
+    if !svg.contains('\r') {
+        return svg;
+    }
+    svg.replace("\r\n", "\n").replace('\r', "\n")
 }
 
 /// Checks one icon document (see the module docs). `label` names it in the
@@ -281,9 +298,17 @@ fn check_view_box(view_box: &str) -> Result<(), String> {
     }
 }
 
-/// A small valid icon for tests and examples (`icons/example.svg`).
+/// A small valid icon for tests and examples. `icons/example.svg` holds the
+/// same document for `#[record(icon = "icons/example.svg")]`; written out
+/// here, the constant has `\n` line breaks in any checkout, as the builders
+/// store them.
 #[doc(hidden)]
-pub const EXAMPLE_ICON: &str = include_str!("../icons/example.svg");
+pub const EXAMPLE_ICON: &str = concat!(
+    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">"##,
+    r##"<rect width="24" height="24" rx="6" fill="#4f6bed"/>"##,
+    r##"<circle cx="12" cy="12" r="5" fill="#ffffff"/></svg>"##,
+    "\n"
+);
 
 #[cfg(test)]
 mod tests {
@@ -365,5 +390,39 @@ mod tests {
         assert!(validate_plugin_icons("", std::slice::from_ref(&with_icon)).is_err());
         assert!(validate_plugin_icons(EXAMPLE_ICON, &[user]).is_err());
         validate_plugin_icons(EXAMPLE_ICON, &[with_icon, profile]).expect("icons");
+    }
+
+    #[test]
+    fn icons_keep_lf_line_breaks_whatever_the_checkout() {
+        let lf = format!(
+            "<?xml version=\"1.0\"?>\n{}",
+            svg("\n<path d=\"M4 4h16\"/>\n")
+        );
+        assert_eq!(canonical_icon(lf.replace('\n', "\r\n")), lf);
+        assert_eq!(canonical_icon(lf.replace('\n', "\r")), lf);
+        assert_eq!(canonical_icon(lf.clone()), lf);
+        // The file in whatever line breaks the checkout gave it.
+        assert_eq!(
+            canonical_icon(include_str!("../icons/example.svg").to_owned()),
+            EXAMPLE_ICON
+        );
+    }
+
+    #[test]
+    fn crlf_checkouts_build_the_same_descriptor() {
+        let descriptor = |line_break: &str| {
+            let icon = EXAMPLE_ICON.replace('\n', line_break);
+            crate::Plugin::new("org.test.icons")
+                .icon(icon.clone())
+                .schema(
+                    RecordSchema::new("test.user", "用户")
+                        .icon(icon)
+                        .field(FieldSchema::new("name", "用户名", FieldKind::Text)),
+                )
+                .descriptor(&crate::PackageInfo::TEST)
+        };
+        let unix = descriptor("\n");
+        assert_eq!(descriptor("\r\n"), unix);
+        assert_eq!(unix.icon, EXAMPLE_ICON);
     }
 }

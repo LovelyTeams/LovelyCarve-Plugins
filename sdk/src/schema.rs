@@ -325,9 +325,10 @@ impl RecordSchema {
     }
 
     /// Sets the result item's icon (an SVG document, usually
-    /// `include_str!("../icons/user.svg")`).
+    /// `include_str!("../icons/user.svg")`), its line breaks stored as `\n`
+    /// ([`crate::icon::canonical_icon`]).
     pub fn icon(mut self, svg: impl Into<String>) -> Self {
-        self.icon = Some(svg.into());
+        self.icon = Some(crate::icon::canonical_icon(svg.into()));
         self
     }
 

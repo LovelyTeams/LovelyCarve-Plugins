@@ -58,9 +58,11 @@ pub fn plugin_of(descriptor: &Descriptor) -> Result<Plugin, String> {
             descriptor.id
         ));
     }
-    let mut plugin = Plugin::new(descriptor.id.clone())
-        .name(descriptor.name.clone())
-        .icon(descriptor.icon.clone());
+    let mut plugin = Plugin::new(descriptor.id.clone()).name(descriptor.name.clone());
+    // The icon as the package has it, like the records below: the builder
+    // would rewrite the line breaks of a package an earlier SDK built from a
+    // CRLF checkout, and its hash would no longer match.
+    plugin.icon = descriptor.icon.clone();
     if let Some(description) = &descriptor.description {
         plugin = plugin.description(description.clone());
     }

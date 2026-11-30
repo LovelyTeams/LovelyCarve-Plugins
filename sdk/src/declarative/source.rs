@@ -36,7 +36,8 @@
 //! convert = { time = "webkit" }
 //! ```
 //!
-//! Icons are files of the package, inlined into `plugin.json`. An engine's
+//! Icons are files of the package, inlined into `plugin.json` with `\n` line
+//! breaks ([`crate::icon::canonical_icon`]). An engine's
 //! `file` (one pattern or a list) becomes the analyzer's `inputs`; its
 //! `fields` map a field to a column, group or key (`members = 3`), or to a
 //! full rule (`{ from = 3, collapse = true, max = 200, default = "无" }`);
@@ -57,7 +58,7 @@ use crate::{
     analyzer::Analyzer,
     descriptor::{AnalyzerDescriptor, Descriptor},
     detector::{Detector, DetectorDescriptor},
-    icon::MAX_ICON_BYTES,
+    icon::{canonical_icon, MAX_ICON_BYTES},
     schema::{
         Choice, FieldKind, FieldSchema, MediaLayout, MessageLayout, PropertyLayout, RecordSchema,
     },
@@ -317,7 +318,9 @@ impl Source {
         if metadata.len() > MAX_ICON_BYTES as u64 {
             return Err(format!("icon {path} is larger than {MAX_ICON_BYTES} bytes"));
         }
-        std::fs::read_to_string(&file).map_err(|error| format!("icon {path}: {error}"))
+        std::fs::read_to_string(&file)
+            .map(canonical_icon)
+            .map_err(|error| format!("icon {path}: {error}"))
     }
 
     fn record(&self, record: &SourceRecord) -> Result<RecordSchema, String> {

@@ -127,9 +127,10 @@ impl Plugin {
     }
 
     /// Sets the plugin's icon, an SVG document compiled into the library:
-    /// `.icon(include_str!("../icons/plugin.svg"))`. Required.
+    /// `.icon(include_str!("../icons/plugin.svg"))`. Required. Its line
+    /// breaks are stored as `\n` ([`crate::icon::canonical_icon`]).
     pub fn icon(mut self, svg: impl Into<String>) -> Self {
-        self.icon = svg.into();
+        self.icon = crate::icon::canonical_icon(svg.into());
         self
     }
 
