@@ -26,7 +26,10 @@
 //! more specific kind of the same representation (`size`, `duration`,
 //! `path`, `hash`, `ip`, `enum`). The field id is the Rust field name unless
 //! `rename = "…"` says otherwise. Enum choices are written as
-//! `choices = "success=成功,failure=失败"`.
+//! `choices = "success=成功,failure=失败"`. `key` marks the fields that
+//! identify the record and form its default title; `hidden` leaves a field
+//! out of the result table until the user shows it, while the record
+//! details always list it.
 //!
 //! `icon = "icons/login.svg"` embeds that SVG file, relative to the crate's
 //! `Cargo.toml`, into the library as the result item's icon. `group` names a

@@ -173,7 +173,11 @@ pub struct FieldSchema {
     /// form the default title and get an index.
     #[serde(default, skip_serializing_if = "is_false")]
     pub key: bool,
-    /// Kept in the record but not shown as a table column.
+    /// Not a table column by default: the user can show it from the table's
+    /// column chooser, and the record details always list it. Use it for
+    /// supporting values such as raw text, record numbers or dependency
+    /// lists. Presentation roles treat it as hidden whatever the user
+    /// shows: see [`PropertyLayout`] and [`MessageLayout`].
     #[serde(default, skip_serializing_if = "is_false")]
     pub hidden: bool,
     /// Timeline role (`login`, `modified`, …) of a timestamp field; such
@@ -216,6 +220,7 @@ impl FieldSchema {
         self
     }
 
+    /// Leaves the field out of the table until the user shows it.
     pub fn hidden(mut self) -> Self {
         self.hidden = true;
         self

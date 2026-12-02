@@ -260,7 +260,9 @@ pub enum Severity {
 /// Where a record came from: an evidence address, optionally down to a
 /// byte range. `root` is the volume key (`part:1`, `lvm:0:1`, `root`) and
 /// `path` the path inside that volume, so the source can be located
-/// whichever view the analyzer read it through.
+/// whichever view the analyzer read it through. The host offers sources in
+/// the record's menu and details, not as a table column: declare a field
+/// for a path worth reading in the list.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct SourceRef {
     #[serde(default, skip_serializing_if = "Option::is_none")]

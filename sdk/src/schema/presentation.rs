@@ -4,8 +4,9 @@ use serde::{Deserialize, Serialize};
 
 /// A conversation: each record is one message bubble. `body` is the
 /// message text; the time, the sender and the direction head the bubble
-/// when declared. Visible fields without a role are shown under the
-/// bubble, so the view loses no data.
+/// when declared. Fields without a role that are not `hidden` are shown
+/// under the bubble, so the view loses no data. Only `outgoing` may name a
+/// `hidden` field.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct MessageLayout {
     /// The message text (a `text` field).
@@ -183,7 +184,8 @@ pub(super) fn validate_deleted(fields: &[FieldSchema], id: &str) -> Result<(), S
 
 /// A vertical property list. Each record contributes one named value;
 /// optional secondary text (for example an original key) sits below its label.
-/// Every visible field must have exactly one role so the view loses no data.
+/// Every field that is not `hidden` must have exactly one role so the view
+/// loses no data, and no role may name a `hidden` field.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct PropertyLayout {
     pub value: String,
