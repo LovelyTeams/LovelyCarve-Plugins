@@ -1,0 +1,27 @@
+[package]
+name = "iosweb-plugin"
+version = "1.0.0"
+edition = "2021"
+license.workspace = true
+description = "LovelyCarve iOS browser analyzers"
+publish = false
+
+[lib]
+name = "iosweb"
+crate-type = ["cdylib"]
+
+[dependencies]
+lovelycarve-ios = { path = "../ios" }
+lovelycarve-plugin = { path = "../sdk", features = ["plist"] }
+serde_json = "1"
+
+[dev-dependencies]
+insta = { version = "1", default-features = false }
+lovelycarve-ios = { path = "../ios", features = ["testing"] }
+
+[lints.rust]
+# MSVC link.exe reports the import library it creates for every DLL.
+linker_messages = "allow"
+
+[lints.clippy]
+uninlined_format_args = "warn"

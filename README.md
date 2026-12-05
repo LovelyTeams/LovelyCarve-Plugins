@@ -5,6 +5,8 @@
 | 目录 | 用途 |
 | --- | --- |
 | `linuxinfo` | Linux 基本信息（随 LovelyCarve 安装包附带）：系统、时区、用户、登录、历史命令、网络、服务、软件、定时任务与用户痕迹等 14 个分析器 |
+| `iosdevice`、`ioscomms`、`iosapps`、`iosweb`、`iosphotos`、`iosactivity`、`ioslocation`、`ioslife`、`iosfiles`、`ioslogs` | iPhone 与 iPad 的设备信息、通讯、聊天应用、浏览器、照片、使用痕迹、位置、健康与生活、云盘与系统日志 |
+| `ios` | `lovelycarve-ios`：iOS 插件共用的数据库、属性列表与日志读取 |
 | `sdk` | `lovelycarve-plugin`：C ABI v1、插件包描述（`plugin.json`）、记录结构、Rust 插件接口与 `testing` 测试工具 |
 | `sdk-derive` | `#[derive(Record)]` |
 | `host` | `lc-plugin-host`，进程隔离加载器；`--describe` 导出库的插件包描述 |
@@ -28,8 +30,8 @@ just fmt
 
 插件包目录包含 `plugin.json`、动态库与 `locales/`；`lc-plugin-host` 位于 LovelyCarve 主程序旁。主仓库的 `just pack-plugins` 为每个插件生成 `.lcpkg`，在 LovelyCarve「设置 → 插件」或命令行 `plugin install` 安装。已发现的插件视为可信代码；隔离进程不提供操作系统权限沙箱。
 
-插件包描述、记录结构与 SDK 见主仓库的 [插件协议](https://github.com/LovelyTeams/LovelyCarve/blob/main/docs/PLUGIN_PROTOCOL.md)，linuxinfo 的来源与限制见 [linuxinfo 文档](https://github.com/LovelyTeams/LovelyCarve/blob/main/docs/LINUXINFO.md)。
+插件包描述、记录结构与 SDK 见主仓库的 [插件协议](https://github.com/LovelyTeams/LovelyCarve/blob/main/docs/PLUGIN_PROTOCOL.md)，各插件的来源与限制见 [linuxinfo 文档](https://github.com/LovelyTeams/LovelyCarve/blob/main/docs/LINUXINFO.md)与 [iOS 插件文档](https://github.com/LovelyTeams/LovelyCarve/blob/main/docs/IOS_PLUGINS.md)。
 
 ## 许可
 
-项目代码采用 [AGPL-3.0-only](LICENSE)。依赖保留各自许可，来源与版本由 Cargo.toml / Cargo.lock 记录。不要提交真实检材、案件、凭据或生成的二进制。
+项目代码采用 [AGPL-3.0-only](LICENSE)。依赖保留各自许可，来源与版本由 Cargo.toml / Cargo.lock 记录；移植的代码与图标见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。不要提交真实检材、案件、凭据或生成的二进制。

@@ -1,0 +1,199 @@
+---
+source: iosweb/src/tests.rs
+expression: device.snapshot(plugin)
+---
+== history
+ios.web_visit "ios 备份 - Google 搜索"
+  browser = "Safari"
+  count = 2
+  synced = false
+  time = "2023-03-08T20:26:40.25Z"
+  title = "ios 备份 - Google 搜索"
+  url = "https://www.google.com/search?q=ios+%E5%A4%87%E4%BB%BD"
+  from "part:0/private/var/mobile/Library/Safari/History.db" ("history_visits 表，行 1")
+ios.web_visit "Example"
+  browser = "Safari"
+  count = 1
+  synced = true
+  time = "2023-03-08T20:26:50Z"
+  title = "Example"
+  url = "https://example.com/"
+  from "part:0/private/var/mobile/Library/Safari/History.db" ("history_visits 表，行 2")
+ios.web_visit "ios 备份 - Google 搜索"
+  browser = "Safari"
+  count = 2
+  synced = false
+  time = "2023-03-08T20:26:40.25Z"
+  title = "ios 备份 - Google 搜索"
+  url = "https://www.google.com/search?q=ios+%E5%A4%87%E4%BB%BD"
+  from "part:0/private/var/mobile/Library/Safari/History.db" ("history_visits 表，行 3")
+ios.web_visit "浏览记录"
+  browser = "Safari"
+  profile = "P1"
+  time = "2023-03-08T20:26:40Z"
+  url = "https://example.com/work"
+  from "part:0/private/var/mobile/Library/Safari/Profiles/P1/History.db" ("history_visits 表，行 1")
+ios.web_visit "地图_百度搜索"
+  browser = "Chrome"
+  count = 1
+  profile = "Default"
+  synced = false
+  time = "2023-03-08T20:26:40Z"
+  title = "地图_百度搜索"
+  url = "https://www.baidu.com/s?wd=%E5%9C%B0%E5%9B%BE"
+  from "part:0/private/var/mobile/Containers/Data/Application/CHROME/Library/Application Support/Google/Chrome/Default/History" ("visits 表，行 1")
+ios.web_visit "Example"
+  browser = "Firefox"
+  count = 3
+  synced = false
+  time = "2023-03-08T20:26:40Z"
+  title = "Example"
+  url = "https://example.org/"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/FIREFOX/profile.profile/places.db" ("moz_historyvisits 表，行 1")
+ios.web_visit "Example"
+  browser = "DuckDuckGo"
+  count = 1
+  time = "2023-03-08T20:26:40Z"
+  title = "Example"
+  url = "https://example.net/"
+  from "part:0/private/var/mobile/Containers/Data/Application/DUCK/Library/Application Support/History.sqlite" ("ZPAGEVISITMANAGEDOBJECT 表，行 1")
+== searches
+ios.web_search "天气"
+  browser = "Safari"
+  term = "天气"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Library/Preferences/com.apple.mobilesafari.plist"
+ios.web_search "ios 备份"
+  browser = "Safari"
+  site = "www.google.com"
+  term = "ios 备份"
+  time = "2023-03-08T20:26:40.25Z"
+  url = "https://www.google.com/search?q=ios+%E5%A4%87%E4%BB%BD"
+  from "part:0/private/var/mobile/Library/Safari/History.db" ("history_visits 表，行 1")
+ios.web_search "地图"
+  browser = "Chrome"
+  site = "www.baidu.com"
+  term = "地图"
+  time = "2023-03-08T20:26:40Z"
+  url = "https://www.baidu.com/s?wd=%E5%9C%B0%E5%9B%BE"
+  from "part:0/private/var/mobile/Containers/Data/Application/CHROME/Library/Application Support/Google/Chrome/Default/History" ("visits 表，行 1")
+== bookmarks
+ios.web_bookmark "Example"
+  browser = "Safari"
+  folder = "BookmarksBar"
+  title = "Example"
+  url = "https://example.com/"
+  from "part:0/private/var/mobile/Library/Safari/Bookmarks.db" ("bookmarks 表，行 2")
+ios.web_bookmark "论坛"
+  browser = "Web Clip"
+  title = "论坛"
+  url = "https://example.com/forum"
+  from "part:0/private/var/mobile/Library/WebClips/A.webclip/Info.plist"
+ios.web_bookmark "Example"
+  added = "2023-03-08T20:26:40Z"
+  browser = "Chrome"
+  folder = "新闻"
+  title = "Example"
+  url = "https://example.com/news"
+  from "part:0/private/var/mobile/Containers/Data/Application/CHROME/Library/Application Support/Google/Chrome/Default/Bookmarks"
+ios.web_bookmark "Example"
+  added = "2023-03-08T20:26:40Z"
+  browser = "Firefox"
+  folder = "mobile"
+  title = "Example"
+  url = "https://example.org/"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/FIREFOX/profile.profile/places.db" ("moz_bookmarks 表，行 2")
+== tabs
+ios.web_tab "Example"
+  identifier = "T1"
+  private = true
+  title = "Example"
+  url = "https://example.com/"
+  viewed = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/SAFARI/Library/Safari/BrowserState.db" ("tabs 表，行 1")
+ios.web_tab "Example"
+  device = "MacBook"
+  identifier = "T2"
+  title = "Example"
+  url = "https://example.com/mac"
+  from "part:0/private/var/mobile/Containers/Data/Application/SAFARI/Library/Safari/CloudTabs.db" ("cloud_tabs 表，行 1")
+ios.web_tab "Example"
+  closed = "2023-03-08T20:30:00Z"
+  group = "旅行"
+  identifier = "T3"
+  private = true
+  title = "Example"
+  url = "https://example.com/trip"
+  viewed = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/SAFARI/Library/Safari/SafariTabs.db" ("bookmarks 表，行 3")
+== downloads
+ios.web_download "/private/var/mobile/Downloads/a.zip"
+  browser = "Safari"
+  path = "/private/var/mobile/Downloads/a.zip"
+  received = 4
+  size = 10
+  time = "2023-03-08T20:26:40Z"
+  url = "https://example.com/a.zip"
+  from "part:0/private/var/mobile/Containers/Data/Application/SAFARI/Library/Safari/Downloads/Downloads.plist"
+ios.web_download "/tmp/b.pdf"
+  browser = "Chrome"
+  path = "/tmp/b.pdf"
+  received = 20
+  size = 20
+  time = "2023-03-08T20:26:40Z"
+  url = "https://example.com/b.pdf"
+  from "part:0/private/var/mobile/Containers/Data/Application/CHROME/Library/Application Support/Google/Chrome/Default/History" ("downloads 表，行 1")
+== logins
+ios.web_login "ann https://example.com/"
+  browser = "Chrome"
+  created = "2023-11-14T22:13:20Z"
+  refused = false
+  site = "https://example.com/"
+  username = "ann"
+  uses = 3
+  from "part:0/private/var/mobile/Containers/Data/Application/CHROME/Library/Application Support/Google/Chrome/Default/Login Data" ("logins 表，行 1")
+== forms
+ios.web_form "南山大道 1 号"
+  browser = "Chrome"
+  count = 2
+  created = "2020-09-13T12:26:40Z"
+  name = "address"
+  used = "2023-11-14T22:13:20Z"
+  value = "南山大道 1 号"
+  from "part:0/private/var/mobile/Containers/Data/Application/CHROME/Library/Application Support/Google/Chrome/Default/Web Data" ("autofill 表，行 1")
+== sites
+ios.web_site "example.org"
+  app = "com.example.reader"
+  domain = "example.org"
+  seen = "2023-11-14T22:13:20.5Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/com.example.reader/Library/WebKit/WebsiteData/ResourceLoadStatistics/observations.db" ("ObservedDomains 表，行 1")
+ios.web_site "example.com"
+  app = "com.example.reader"
+  domain = "example.com"
+  seen = "2023-11-14T22:13:21Z"
+  touched = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/com.example.reader/Library/WebKit/WebsiteData/ResourceLoadStatistics/observations.db" ("ObservedDomains 表，行 2")
+== cookies
+ios.cookie "example.com id"
+  app = "com.example.news"
+  created = "2023-03-08T20:26:40Z"
+  expires = "2023-03-09T20:26:40Z"
+  host = "example.com"
+  name = "id"
+  path = "/"
+  value = "value"
+  from "part:0/private/var/mobile/Containers/Data/Application/NEWS/Library/Cookies/Cookies.binarycookies" @28+79
+== cache
+ios.web_cache "https://example.com/a.json"
+  app = "com.example.news"
+  content = {"root": "part:0", "path": "private/var/mobile/Containers/Data/Application/NEWS/Library/Caches/com.example.news/fsCachedData/BODY"}
+  kind = "application/json"
+  status = 200
+  time = "2023-03-08T20:26:40Z"
+  url = "https://example.com/a.json"
+  from "part:0/private/var/mobile/Containers/Data/Application/NEWS/Library/Caches/com.example.news/Cache.db" ("cfurl_cache_response 表，行 1")
+ios.web_cache "https://example.com/b.json"
+  app = "com.example.news"
+  time = "2023-03-08T20:26:41Z"
+  url = "https://example.com/b.json"
+  from "part:0/private/var/mobile/Containers/Data/Application/NEWS/Library/Caches/com.example.news/Cache.db" ("cfurl_cache_response 表，行 2")

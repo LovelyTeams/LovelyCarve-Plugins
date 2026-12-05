@@ -13,7 +13,7 @@
 //! ```
 
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     ffi::c_void,
     fs,
     mem::MaybeUninit,
@@ -31,8 +31,8 @@ use crate::{
     glob::Glob,
     protocol::{
         self, method, EmitAck, EmitBatch, FileHandleId, FileInfo, FileRead, FileReadv, FindPage,
-        Hello, Lease, MountInfo, NodeInfo, NodePage, RunFinish, RunProgress, RunStart, RunWarn,
-        SystemInfo, TargetInfo, Timestamps, ViewFind, ViewInfo, ViewList, ViewPath,
+        Hello, Lease, MountInfo, NodeAddress, NodeInfo, NodePage, RunFinish, RunProgress, RunStart,
+        RunWarn, SystemInfo, TargetInfo, Timestamps, ViewFind, ViewInfo, ViewList, ViewPath,
     },
     record::{Severity, SourceRef},
     schema::{FieldKind, RecordSchema},
@@ -700,60 +700,62 @@ impl FixtureHost {
         Ok(Some((local, mount.clone(), relative)))
     }
 
-    fn is_virtual_root(&self, path: &str) -> bool {
-        path.trim_matches('/').is_empty()
-            && lock(&self.mounts)
-                .iter()
-                .all(|mount| !mount.path.is_empty())
+    /// The names below `path` that lead to mounts, whether the directory exists
+    /// or only mounts make it one.
+    fn mount_names(&self, path: &str) -> BTreeSet<String> {
+        let path = path.trim_matches('/');
+        lock(&self.mounts)
+            .iter()
+            .filter_map(|mount| {
+                let below = match path {
+                    "" => mount.path.as_str(),
+                    path => mount.path.strip_prefix(path)?.strip_prefix('/')?,
+                };
+                below.split('/').next().map(str::to_owned)
+            })
+            .filter(|name| !name.is_empty())
+            .collect()
     }
 
     fn stat(&self, path: &str) -> Result<Option<NodeInfo>> {
-        if self.is_virtual_root(path) {
-            return Ok(Some(dir_node("")));
+        if let Some((local, mount, relative)) = self.resolve(path)? {
+            if let Ok(metadata) = fs::metadata(&local) {
+                return Ok(Some(NodeInfo {
+                    address: Some(NodeAddress {
+                        root: mount.root,
+                        path: relative,
+                        node_id: None,
+                    }),
+                    ..node_info(path_name(&local), &metadata)
+                }));
+            }
         }
-        let Some((local, _, _)) = self.resolve(path)? else {
-            return Ok(None);
-        };
-        Ok(fs::metadata(&local)
-            .ok()
-            .map(|metadata| node_info(path_name(&local), &metadata)))
+        let name = path.trim_matches('/').rsplit('/').next();
+        Ok((!self.mount_names(path).is_empty()).then(|| dir_node(name.unwrap_or_default())))
     }
 
     fn list(&self, path: &str) -> Result<Vec<NodeInfo>> {
-        let trimmed = path.trim_matches('/');
-        let mut nodes = Vec::new();
-        if self.is_virtual_root(path) {
-            for mount in lock(&self.mounts).iter() {
-                nodes.push(dir_node(&mount.path));
-            }
-            return Ok(nodes);
-        }
-        let (local, _, _) = self
+        let mounts = self.mount_names(path);
+        let entries = self
             .resolve(path)?
-            .ok_or_else(|| Error::new("VIEW_PATH_NOT_FOUND", format!("{path} does not exist")))?;
-        let entries = fs::read_dir(&local)
-            .map_err(|_| Error::new("VIEW_PATH_NOT_FOUND", format!("{path} is not a directory")))?;
-        for entry in entries {
-            let entry = entry?;
-            let metadata = entry.metadata()?;
-            nodes.push(node_info(
-                entry.file_name().to_string_lossy().into_owned(),
-                &metadata,
+            .and_then(|(local, _, _)| fs::read_dir(local).ok());
+        if entries.is_none() && mounts.is_empty() {
+            return Err(Error::new(
+                "VIEW_PATH_NOT_FOUND",
+                format!("{path} is not a directory"),
             ));
         }
-        // Mount points below this directory.
-        for mount in lock(&self.mounts).iter() {
-            if let Some((parent, name)) = mount
-                .path
-                .rsplit_once('/')
-                .or(Some(("", mount.path.as_str())))
-            {
-                if !name.is_empty()
-                    && parent == trimmed
-                    && !nodes.iter().any(|node| node.name == name)
-                {
-                    nodes.push(dir_node(name));
-                }
+        let mut nodes = Vec::new();
+        for entry in entries.into_iter().flatten() {
+            let entry = entry?;
+            nodes.push(node_info(
+                entry.file_name().to_string_lossy().into_owned(),
+                &entry.metadata()?,
+            ));
+        }
+        for name in mounts {
+            if !nodes.iter().any(|node| node.name == name) {
+                nodes.push(dir_node(&name));
             }
         }
         nodes.sort_by(|left, right| left.name.cmp(&right.name));
@@ -1032,6 +1034,7 @@ fn dir_node(name: &str) -> NodeInfo {
         deleted: false,
         link_target: None,
         timestamps: Timestamps::default(),
+        address: None,
     }
 }
 
@@ -1054,6 +1057,7 @@ fn node_info(name: String, metadata: &fs::Metadata) -> NodeInfo {
         deleted: false,
         link_target: None,
         timestamps: Timestamps::default(),
+        address: None,
     }
 }
 
@@ -1390,6 +1394,34 @@ mod tests {
         );
         assert_eq!(run.progress, vec![1]);
         assert_eq!(run.summary.as_deref(), Some("6 records"));
+    }
+
+    #[test]
+    fn mounts_show_below_directories_the_system_volume_lacks() {
+        let root = tempfile::tempdir().expect("root");
+        let home = tempfile::tempdir().expect("home");
+        write(&root.path().join("etc/hostname"), "box\n");
+        write(&home.path().join("kali/notes"), "");
+        let harness = Harness::new(test_plugin);
+        harness
+            .host
+            .mount(&Fixture::system("linux", root.path()).mount("srv/home", home.path()))
+            .expect("view");
+        let names = |path| -> Vec<String> {
+            let nodes = harness.host.list(path).expect("directory");
+            nodes.into_iter().map(|node| node.name).collect()
+        };
+        assert_eq!(names(""), vec!["etc", "srv"]);
+        assert_eq!(names("srv"), vec!["home"]);
+        let srv = harness.host.stat("srv").expect("stat").expect("node");
+        assert_eq!(srv.kind, "dir");
+        let notes = [Glob::new("srv/*/kali/*").expect("pattern")];
+        assert_eq!(
+            harness.host.walk("", &notes).expect("paths"),
+            vec!["srv/home/kali/notes"]
+        );
+        assert!(harness.host.list("srv/other").is_err());
+        assert_eq!(harness.host.stat("srv/other").expect("stat"), None);
     }
 
     #[test]

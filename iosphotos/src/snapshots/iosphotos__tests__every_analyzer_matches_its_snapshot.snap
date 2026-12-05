@@ -1,0 +1,86 @@
+---
+source: iosphotos/src/tests.rs
+expression: device.snapshot(plugin)
+---
+== photos
+ios.photo "shared.jpg"
+  albums = []
+  deleted = false
+  file = {"root": "part:0", "path": "private/var/mobile/Library/Photos/Libraries/Syndication.photoslibrary/originals/A/shared.jpg"}
+  kind = "photo"
+  name = "shared.jpg"
+  people = []
+  preview = {"root": "part:0", "path": "private/var/mobile/Library/Photos/Libraries/Syndication.photoslibrary/originals/A/shared.jpg"}
+  uuid = "U3"
+  from "part:0/private/var/mobile/Library/Photos/Libraries/Syndication.photoslibrary/database/Photos.sqlite" ("ZGENERICASSET 表，行 1")
+ios.photo "IMG_0001.HEIC"
+  added = "2023-03-08T20:26:41Z"
+  albums = ["旅行"]
+  app = "com.apple.camera"
+  camera = "Apple iPhone 13"
+  caption = "海边"
+  deleted = false
+  dimensions = "4032 × 3024"
+  file = {"root": "part:0", "path": "private/var/mobile/Media/DCIM/100APPLE/IMG_0001.HEIC"}
+  hidden = false
+  kind = "live"
+  name = "IMG_0001.HEIC"
+  original = "IMG_0001.HEIC"
+  people = ["Ann"]
+  position = {"lat": 22.5, "lon": 114.1, "accuracy": 8.5}
+  preview = {"root": "part:0", "path": "private/var/mobile/Media/PhotoData/Thumbnails/V2/DCIM/100APPLE/IMG_0001.HEIC/5005.JPG"}
+  size = 4
+  taken = "2023-03-08T20:26:40.5Z"
+  uuid = "U1"
+  zone = "Asia/Shanghai"
+  from "part:0/private/var/mobile/Media/PhotoData/Photos.sqlite" ("ZASSET 表，行 1")
+ios.photo "IMG_0002.MOV"
+  added = "2023-03-08T20:28:21Z"
+  albums = []
+  deleted = true
+  dimensions = "1920 × 1080"
+  duration = 12.5
+  file = {"root": "part:0", "path": "private/var/mobile/Media/DCIM/100APPLE/IMG_0002.MOV"}
+  hidden = true
+  kind = "video"
+  name = "IMG_0002.MOV"
+  people = []
+  preview = {"root": "part:0", "path": "private/var/mobile/Media/DCIM/100APPLE/IMG_0002.MOV"}
+  removed = "2023-03-08T20:30:00Z"
+  taken = "2023-03-08T20:28:20Z"
+  uuid = "U2"
+  from "part:0/private/var/mobile/Media/PhotoData/Photos.sqlite" ("ZASSET 表，行 2")
+== albums
+ios.album "旅行"
+  count = 1
+  created = "2023-03-08T20:26:40Z"
+  deleted = false
+  invitees = ["bob@example.com"]
+  kind = "shared"
+  owner = "Ann Lee"
+  title = "旅行"
+  from "part:0/private/var/mobile/Media/PhotoData/Photos.sqlite" ("ZGENERICALBUM 表，行 1")
+== people
+ios.photo_person "Ann"
+  name = "Ann"
+  photos = 1
+  uuid = "P1"
+  from "part:0/private/var/mobile/Media/PhotoData/Photos.sqlite" ("ZPERSON 表，行 1")
+== recordings
+ios.recording "周会"
+  deleted = false
+  duration = 61.5
+  file = {"root": "part:0", "path": "private/var/mobile/Containers/Shared/AppGroup/GROUP/Recordings/20230308.m4a"}
+  folder = "会议"
+  path = "20230308.m4a"
+  recorded = "2023-03-08T20:26:40Z"
+  title = "周会"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/GROUP/Recordings/CloudRecordings.db" ("ZCLOUDRECORDING 表，行 1")
+ios.recording "新录音"
+  deleted = true
+  duration = 3
+  path = "gone.m4a"
+  recorded = "2023-03-08T20:28:20Z"
+  removed = "2023-03-08T20:30:00Z"
+  title = "新录音"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/GROUP/Recordings/CloudRecordings.db" ("ZCLOUDRECORDING 表，行 2")

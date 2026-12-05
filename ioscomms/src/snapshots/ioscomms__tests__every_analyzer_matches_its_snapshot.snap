@@ -1,0 +1,365 @@
+---
+source: ioscomms/src/tests.rs
+expression: device.snapshot(plugin)
+---
+== messages
+ios.message "你好"
+  chat = "张三 (+8613800138000)"
+  deleted = false
+  guid = "G1"
+  outgoing = false
+  participants = ["张三 (+8613800138000)"]
+  sender = "张三 (+8613800138000)"
+  service = "iMessage"
+  text = "你好"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Library/SMS/sms.db" ("message 表，行 1")
+ios.message "照片"
+  attachment = {"root": "part:0", "path": "private/var/mobile/Library/SMS/Attachments/00/00/A/photo.jpg"}
+  attachment_name = "photo.jpg"
+  chat = "张三 (+8613800138000)"
+  deleted = false
+  guid = "G2"
+  outgoing = true
+  participants = ["张三 (+8613800138000)"]
+  service = "SMS"
+  text = "照片"
+  time = "2023-03-08T20:26:50Z"
+  from "part:0/private/var/mobile/Library/SMS/sms.db" ("message 表，行 2")
+ios.message "短信"
+  attachment_name = "gone.mov"
+  chat = "张三 (+8613800138000)"
+  deleted = false
+  guid = "G2"
+  outgoing = true
+  part = 1
+  participants = ["张三 (+8613800138000)"]
+  service = "SMS"
+  time = "2023-03-08T20:26:50Z"
+  from "part:0/private/var/mobile/Library/SMS/sms.db" ("message 表，行 2")
+ios.message "已删除"
+  chat = "张三 (+8613800138000)"
+  deleted = true
+  guid = "G3"
+  outgoing = false
+  participants = ["张三 (+8613800138000)"]
+  removed = "2023-03-08T20:28:20Z"
+  sender = "张三 (+8613800138000)"
+  service = "SMS"
+  text = "已删除"
+  time = "2023-03-08T20:27:00Z"
+  from "part:0/private/var/mobile/Library/SMS/sms.db" ("message 表，行 3")
+ios.message "回复"
+  about = "你好"
+  chat = "周末"
+  deleted = false
+  guid = "G4"
+  kind = "reply"
+  outgoing = false
+  participants = ["张三 (+8613800138000)", "Ann Lee (ann@example.com)"]
+  sender = "Ann Lee (ann@example.com)"
+  text = "回复"
+  time = "2023-03-08T20:27:10Z"
+  from "part:0/private/var/mobile/Library/SMS/sms.db" ("message 表，行 4")
+ios.message "Loved"
+  about = "你好"
+  chat = "张三 (+8613800138000)"
+  deleted = false
+  guid = "G5"
+  kind = "reaction"
+  outgoing = true
+  participants = ["张三 (+8613800138000)"]
+  reaction = "❤\u{fe0f}"
+  text = "Loved"
+  time = "2023-03-08T20:27:20Z"
+  from "part:0/private/var/mobile/Library/SMS/sms.db" ("message 表，行 5")
+ios.message "Removed"
+  about = "你好"
+  chat = "张三 (+8613800138000)"
+  deleted = false
+  guid = "G6"
+  kind = "reaction_removed"
+  outgoing = true
+  participants = ["张三 (+8613800138000)"]
+  reaction = "❤\u{fe0f}"
+  text = "Removed"
+  time = "2023-03-08T20:27:30Z"
+  from "part:0/private/var/mobile/Library/SMS/sms.db" ("message 表，行 6")
+ios.message "短信"
+  about = "Ann Lee (ann@example.com)"
+  chat = "周末"
+  deleted = false
+  guid = "G7"
+  kind = "member_added"
+  outgoing = false
+  participants = ["张三 (+8613800138000)", "Ann Lee (ann@example.com)"]
+  sender = "张三 (+8613800138000)"
+  time = "2023-03-08T20:27:40Z"
+  from "part:0/private/var/mobile/Library/SMS/sms.db" ("message 表，行 7")
+ios.message "短信"
+  about = "周末"
+  chat = "周末"
+  deleted = false
+  guid = "G8"
+  kind = "group_renamed"
+  outgoing = false
+  participants = ["张三 (+8613800138000)", "Ann Lee (ann@example.com)"]
+  sender = "张三 (+8613800138000)"
+  time = "2023-03-08T20:27:50Z"
+  from "part:0/private/var/mobile/Library/SMS/sms.db" ("message 表，行 8")
+ios.message "短信"
+  chat = "张三 (+8613800138000)"
+  deleted = false
+  edited = "2023-03-08T20:28:10Z"
+  guid = "G9"
+  kind = "unsent"
+  outgoing = false
+  participants = ["张三 (+8613800138000)"]
+  sender = "张三 (+8613800138000)"
+  time = "2023-03-08T20:28:00Z"
+  unsent = "2023-03-08T20:28:10Z"
+  from "part:0/private/var/mobile/Library/SMS/sms.db" ("message 表，行 9")
+ios.message "到了"
+  chat = "张三 (+8613800138000)"
+  deleted = false
+  guid = "G12"
+  outgoing = true
+  participants = ["张三 (+8613800138000)"]
+  text = "到了"
+  time = "2023-03-08T20:28:40Z"
+  from "part:0/private/var/mobile/Library/SMS/sms.db" ("message 表，行 12")
+ios.message "刚才"
+  chat = "张三 (+8613800138000)"
+  deleted = true
+  guid = "G2"
+  outgoing = true
+  part = 1
+  participants = ["张三 (+8613800138000)"]
+  removed = "2023-03-08T20:28:30Z"
+  service = "SMS"
+  text = "刚才"
+  time = "2023-03-08T20:26:50Z"
+  from "part:0/private/var/mobile/Library/SMS/sms.db" ("message 表，行 2")
+== drafts
+ios.draft "还没想好"
+  chat = "+8613800138000"
+  text = "还没想好"
+  from "part:0/private/var/mobile/Library/SMS/Drafts/+8613800138000/composition.plist"
+== gaps
+ios.message_gap "10 – 11"
+  after = "2023-03-08T20:28:00Z"
+  before = "2023-03-08T20:28:40Z"
+  count = 2
+  first = 10
+  last = 11
+  from "part:0/private/var/mobile/Library/SMS/sms.db" ("message 表")
+ios.message_gap "13 – 14"
+  after = "2023-03-08T20:28:40Z"
+  count = 2
+  first = 13
+  last = 14
+  from "part:0/private/var/mobile/Library/SMS/sms.db" ("message 表")
+== lookups
+ios.address_lookup "+8613800138000"
+  address = "+8613800138000"
+  service = "com.apple.madrid"
+  status = 1
+  time = "2023-03-08T20:26:40.5Z"
+  from "part:0/private/var/mobile/Library/IdentityServices/idstatuscache.plist"
+== calls
+ios.call "13800138000"
+  answered = true
+  country = "CN"
+  direction = "incoming"
+  duration = 61.5
+  kind = "phone"
+  name = "张三"
+  participants = []
+  party = "13800138000"
+  place = "某市"
+  service = "com.apple.Telephony"
+  time = "2023-03-08T20:26:40.5Z"
+  from "part:0/private/var/mobile/Library/CallHistoryDB/CallHistory.storedata" ("ZCALLRECORD 表，行 1")
+ios.call "ann@example.com"
+  direction = "outgoing"
+  duration = 0
+  kind = "facetime_video"
+  name = "Ann Lee"
+  participants = ["张三 (+8613800138000)", "Ann Lee (ann@example.com)"]
+  party = "ann@example.com"
+  service = "com.apple.FaceTime"
+  time = "2023-03-08T20:28:20Z"
+  from "part:0/private/var/mobile/Library/CallHistoryDB/CallHistory.storedata" ("ZCALLRECORD 表，行 2")
+ios.call "+8613800138000"
+  direction = "outgoing"
+  duration = 8.5
+  name = "张三"
+  participants = []
+  party = "+8613800138000"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Library/CallHistoryTransactions/transactions.log" @4+510
+== voicemail
+ios.voicemail "+8613800138000"
+  audio = {"root": "part:0", "path": "private/var/mobile/Library/Voicemail/1.amr"}
+  deleted = false
+  duration = 12
+  name = "张三"
+  sender = "+8613800138000"
+  time = "2023-03-08T20:26:40Z"
+  transcript = "请回电话"
+  from "part:0/private/var/mobile/Library/Voicemail/voicemail.db" ("voicemail 表，行 1")
+ios.voicemail "10010"
+  deleted = true
+  duration = 3
+  removed = "2023-03-08T20:26:40Z"
+  sender = "10010"
+  time = "2023-03-08T20:28:20Z"
+  from "part:0/private/var/mobile/Library/Voicemail/voicemail.db" ("voicemail 表，行 2")
+== contacts
+ios.contact "张三"
+  addresses = ["某路 1 号 某市 (公司)"]
+  birthday = "1989-12-29"
+  created = "2023-03-08T20:26:40Z"
+  emails = []
+  groups = ["朋友"]
+  handle = "+86 138 0013 8000"
+  links = []
+  me = false
+  modified = "2023-03-08T20:28:20Z"
+  name = "张三"
+  nickname = "老张"
+  note = "同学"
+  organization = "某公司"
+  phones = ["+86 138 0013 8000 (Mobile)"]
+  position = "经理"
+  profiles = []
+  relatives = []
+  store = "iCloud"
+  from "part:0/private/var/mobile/Library/AddressBook/AddressBook.sqlitedb" ("ABPerson 表，行 1")
+ios.contact "Ann Lee"
+  addresses = []
+  birthday = "03-09"
+  created = "2023-03-08T20:30:00Z"
+  emails = ["ann@example.com"]
+  groups = []
+  handle = "ann@example.com"
+  links = []
+  me = true
+  modified = "2023-03-08T20:31:40Z"
+  name = "Ann Lee"
+  phones = []
+  profiles = []
+  relatives = []
+  store = "iCloud"
+  from "part:0/private/var/mobile/Library/AddressBook/AddressBook.sqlitedb" ("ABPerson 表，行 2")
+== blocked
+ios.blocked "13800138000"
+  country = "CN"
+  handle = "13800138000"
+  name = "张三"
+  from "part:0/private/var/mobile/Library/Preferences/com.apple.cmfsyncagent.plist"
+ios.blocked "spam@example.com"
+  handle = "spam@example.com"
+  from "part:0/private/var/mobile/Library/Preferences/com.apple.cmfsyncagent.plist"
+== mail
+ios.mail "Hello"
+  attachments = ["a.pdf"]
+  copies = []
+  deleted = false
+  file = {"root": "part:0", "path": "private/var/mobile/Library/Mail/MessageData/7/partial.emlx"}
+  flagged = false
+  mailbox = "[Gmail]/All Mail"
+  number = 7
+  place = "imap://ACCOUNT/%5BGmail%5D/All%20Mail"
+  read = true
+  received = "2023-03-08T20:26:41Z"
+  recipients = ["me@example.com"]
+  sender = "Ann Lee <ann@example.com>"
+  sent = "2023-03-08T20:26:40Z"
+  subject = "Hello"
+  summary = "How are you"
+  from "part:0/private/var/mobile/Library/Mail/Envelope Index" ("messages 表，行 1")
+ios.mail "未列出"
+  attachments = ["b.pdf"]
+  copies = []
+  deleted = false
+  file = {"root": "part:0", "path": "private/var/mobile/Library/Mail/MessageData/9/full.emlx"}
+  message_id = "<1@example.com>"
+  number = 9
+  received = "2023-03-08T20:26:42Z"
+  recipients = ["me@example.com", "Ann <ann@example.com>"]
+  sender = "张三 <zhang@example.com>"
+  sent = "2023-03-08T20:26:40Z"
+  subject = "未列出"
+  summary = "正文"
+  from "part:0/private/var/mobile/Library/Mail/MessageData/9/full.emlx"
+== notes
+ios.note "购物"
+  account = "iCloud"
+  created = "2023-03-08T20:26:40Z"
+  deleted = true
+  folder = "生活"
+  locked = false
+  modified = "2023-03-08T20:28:20Z"
+  participants = []
+  text = "购物\n牛奶"
+  title = "购物"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/GROUP/NoteStore.sqlite" ("ZICCLOUDSYNCINGOBJECT 表，行 3")
+ios.note "密码"
+  account = "iCloud"
+  created = "2023-03-08T20:30:00Z"
+  deleted = false
+  folder = "生活"
+  locked = true
+  modified = "2023-03-08T20:31:40Z"
+  participants = []
+  title = "密码"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/GROUP/NoteStore.sqlite" ("ZICCLOUDSYNCINGOBJECT 表，行 4")
+ios.note_attachment "清单.pdf"
+  created = "2023-03-08T20:27:30Z"
+  file = {"root": "part:0", "path": "private/var/mobile/Containers/Shared/AppGroup/GROUP/Accounts/ID/Media/MEDIA/1_G/清单.pdf"}
+  kind = "com.adobe.pdf"
+  name = "清单.pdf"
+  note = "购物"
+  size = 3
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/GROUP/NoteStore.sqlite" ("ZICCLOUDSYNCINGOBJECT 表，行 6")
+== calendar
+ios.event "例会"
+  account = "iCloud"
+  attachments = ["议程.docx"]
+  birthday = false
+  calendar = "工作"
+  end = "2023-03-08T21:26:40Z"
+  invitees = ["me@example.com"]
+  organizer = "Ann Lee (ann@example.com)"
+  place = "会议室"
+  position = {"lat": 39.9, "lon": 116.4}
+  start = "2023-03-08T20:26:40Z"
+  title = "例会"
+  from "part:0/private/var/mobile/Library/Calendar/Calendar.sqlitedb" ("CalendarItem 表，行 1")
+ios.event "张三的生日"
+  account = "iCloud"
+  attachments = []
+  birthday = true
+  calendar = "工作"
+  end = "2023-03-09T23:59:59"
+  invitees = []
+  start = "2023-03-09T00:00:00"
+  title = "张三的生日"
+  from "part:0/private/var/mobile/Library/Calendar/Calendar.sqlitedb" ("CalendarItem 表，行 2")
+== reminders
+ios.reminder "牛奶"
+  completed = false
+  created = "2023-03-08T20:26:40Z"
+  deleted = false
+  due = "2023-03-08T21:26:40Z"
+  list = "购物"
+  note = "两盒"
+  title = "牛奶"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/GROUP/Container_v1/Stores/Data-new.sqlite" ("ZREMCDREMINDER 表，行 1")
+ios.reminder "洗衣"
+  completed = true
+  deleted = false
+  list = "家务"
+  title = "洗衣"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/GROUP/Container_v1/Stores/Data-old.sqlite" ("ZREMCDOBJECT 表，行 3")

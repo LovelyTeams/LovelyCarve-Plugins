@@ -91,13 +91,8 @@ impl FixtureHost {
     pub(super) fn answer_service(&self, method: &str, params: &[u8]) -> Result<Value> {
         match method {
             method::SQLITE_OPEN => {
+                // Fixtures are plaintext, with or without a key.
                 let request: SqliteOpen = protocol::decode(params)?;
-                if request.key.is_some() {
-                    return Err(Error::new(
-                        "UNSUPPORTED",
-                        "the test harness opens plaintext databases only",
-                    ));
-                }
                 let Some((path, source)) = self.service_file(&request.file)? else {
                     return Ok(Value::Nil);
                 };
@@ -195,10 +190,8 @@ impl FixtureHost {
                     return Ok(Value::Nil);
                 };
                 let bytes = std::fs::read(&path)?;
-                let parsed = plist::Value::from_reader(std::io::Cursor::new(&bytes))
-                    .map_err(|error| Error::new("CORRUPT", error.to_string()))?;
                 protocol::to_value(&PlistDocument {
-                    value: plist_value(parsed),
+                    value: crate::plist::parse(&bytes)?,
                     format: if bytes.starts_with(b"bplist") {
                         "binary"
                     } else {
@@ -349,28 +342,4 @@ fn split_lines(bytes: &[u8], encoding: &'static encoding_rs::Encoding) -> (Vec<T
         position = start;
     }
     (lines, had_errors)
-}
-
-fn plist_value(value: plist::Value) -> Value {
-    match value {
-        plist::Value::Array(items) => Value::Array(items.into_iter().map(plist_value).collect()),
-        plist::Value::Dictionary(entries) => Value::Map(
-            entries
-                .into_iter()
-                .map(|(key, item)| (Value::from(key), plist_value(item)))
-                .collect(),
-        ),
-        plist::Value::Boolean(flag) => Value::Boolean(flag),
-        plist::Value::Data(bytes) => Value::Binary(bytes),
-        plist::Value::Date(date) => Value::from(date.to_xml_format()),
-        plist::Value::Real(number) => Value::F64(number),
-        plist::Value::Integer(number) => number
-            .as_signed()
-            .map(Value::from)
-            .or_else(|| number.as_unsigned().map(Value::from))
-            .unwrap_or(Value::Nil),
-        plist::Value::String(text) => Value::from(text),
-        plist::Value::Uid(uid) => Value::from(uid.get()),
-        _ => Value::Nil,
-    }
 }

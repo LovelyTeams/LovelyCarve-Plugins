@@ -30,7 +30,10 @@ use std::{collections::VecDeque, sync::Arc};
 
 use rmpv::Value;
 
-use crate::{file::FileRef, host::LogLevel, record::SourceRef, view::View, Context, Error, Result};
+use crate::{
+    descriptor::TimeConversion, file::FileRef, host::LogLevel, record::SourceRef, view::View,
+    Context, Error, Result, Timestamp,
+};
 
 pub mod wire;
 use wire::{
@@ -178,6 +181,14 @@ impl Sqlite {
         })
     }
 
+    /// The columns of table or view `table`; none when there is no such table.
+    /// A database of another version of the app may lack some.
+    pub fn columns(&self, table: &str) -> Result<Vec<String>> {
+        self.query("SELECT name FROM pragma_table_info(?)", (table,))?
+            .map(|row| row?.get(0))
+            .collect()
+    }
+
     /// Rows recovered from free space, the WAL or the rollback journal;
     /// only those tied to `table` when given.
     pub fn deleted(&self, table: Option<&str>) -> Result<Vec<DeletedRow>> {
@@ -315,6 +326,22 @@ impl SqliteRow {
         self.get(index)
     }
 
+    /// The column named `name`, as far as it can be read as `T`: `None` when the
+    /// statement has no such column, for NULL and for values of other types.
+    pub fn read<T: FromSqlValue>(&self, name: &str) -> Option<T> {
+        let index = self.columns.iter().position(|column| column == name)?;
+        let value = self.values.get(index).filter(|value| !value.is_nil())?;
+        T::from_sql_value(value).ok()
+    }
+
+    /// The time the number in column `name` counts to.
+    pub fn time(&self, name: &str, conversion: TimeConversion) -> Option<Timestamp> {
+        match self.read::<i64>(name) {
+            Some(number) => conversion.read(number),
+            None => conversion.read(self.read::<f64>(name)?),
+        }
+    }
+
     pub fn values(&self) -> &[Value] {
         &self.values
     }
@@ -324,7 +351,8 @@ impl SqliteRow {
     }
 }
 
-/// A Rust type a SQLite value converts to.
+/// A Rust type a SQLite value converts to. SQLite columns hold values of any
+/// type, so numbers read as text and text that is a number reads as one.
 pub trait FromSqlValue: Sized {
     fn from_sql_value(value: &Value) -> Result<Self>;
 }
@@ -335,7 +363,10 @@ fn mismatch(expected: &str, value: &Value) -> Error {
 
 impl FromSqlValue for i64 {
     fn from_sql_value(value: &Value) -> Result<Self> {
-        value.as_i64().ok_or_else(|| mismatch("an integer", value))
+        value
+            .as_i64()
+            .or_else(|| value.as_str()?.trim().parse().ok())
+            .ok_or_else(|| mismatch("an integer", value))
     }
 }
 
@@ -352,6 +383,7 @@ impl FromSqlValue for f64 {
         value
             .as_f64()
             .or_else(|| value.as_i64().map(|number| number as f64))
+            .or_else(|| value.as_str()?.trim().parse().ok())
             .ok_or_else(|| mismatch("a number", value))
     }
 }
@@ -370,6 +402,8 @@ impl FromSqlValue for String {
         match value {
             Value::String(text) => Ok(text.as_str().unwrap_or_default().to_owned()),
             Value::Binary(bytes) => Ok(String::from_utf8_lossy(bytes).into_owned()),
+            Value::Integer(number) => Ok(number.to_string()),
+            Value::F64(number) => Ok(number.to_string()),
             _ => Err(mismatch("text", value)),
         }
     }
@@ -519,6 +553,12 @@ impl Plist {
     /// binaries.
     pub fn value(&self) -> &Value {
         &self.document.value
+    }
+
+    /// The values of an `NSKeyedArchiver` archive ([`crate::plist::unarchive`]);
+    /// `None` for another property list.
+    pub fn unarchive(&self) -> Option<Value> {
+        crate::plist::unarchive(&self.document.value)
     }
 
     /// The value at `keys` below the root dictionary.

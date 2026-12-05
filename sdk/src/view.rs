@@ -10,6 +10,7 @@
 use std::sync::Arc;
 
 use crate::{
+    fields::FileLocation,
     file::FileRef,
     protocol::{
         method, FileInfo, FindPage, MountInfo, NodeInfo, NodePage, SystemInfo, Timestamps,
@@ -213,6 +214,26 @@ impl View {
             },
         )?;
         Ok(info.map(|info| FileRef::new(self.context.clone(), info)))
+    }
+
+    /// The file at `path` as the value of a record's `file` field, or `None`
+    /// when there is none. It is not opened: the files a run opens count as what
+    /// it read.
+    pub fn file(&self, path: &str) -> Result<Option<FileLocation>> {
+        let node: Option<NodeInfo> = self.context.call_typed(
+            method::VIEW_STAT,
+            &ViewPath {
+                view_id: self.info.view_id.clone(),
+                path: path.to_owned(),
+            },
+        )?;
+        Ok(node
+            .filter(|node| node.kind == "file")
+            .and_then(|node| node.address)
+            .map(|address| FileLocation {
+                node: address.node_id,
+                ..FileLocation::new(address.root, address.path)
+            }))
     }
 
     /// The whole file at `path` (see [`FileRef::read_all`]), or `None`.

@@ -409,6 +409,20 @@ pub struct NodeInfo {
     pub link_target: Option<String>,
     #[serde(default)]
     pub timestamps: Timestamps,
+    /// Where `view.stat` found the node; entries of `view.list` carry none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<NodeAddress>,
+}
+
+/// The place of a node in the evidence, whichever path shows it.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct NodeAddress {
+    /// Volume key.
+    pub root: String,
+    /// Path inside that volume.
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

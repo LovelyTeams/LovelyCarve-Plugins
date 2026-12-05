@@ -1,0 +1,213 @@
+---
+source: iosdevice/src/tests.rs
+expression: device.snapshot(plugin)
+---
+== device
+ios.device_info "系统"
+  key = "ProductName"
+  name = "系统"
+  value = "iPhone OS"
+  from "part:0/System/Library/CoreServices/SystemVersion.plist"
+ios.device_info "系统版本"
+  key = "ProductVersion"
+  name = "系统版本"
+  value = "17.5"
+  from "part:0/System/Library/CoreServices/SystemVersion.plist"
+ios.device_info "设备名称"
+  key = "-DeviceName"
+  name = "设备名称"
+  value = "测试 iPhone"
+  from "part:0/private/var/root/Library/Lockdown/data_ark.plist"
+ios.device_info "时区"
+  key = "-TimeZone"
+  name = "时区"
+  value = "Asia/Shanghai"
+  from "part:0/private/var/root/Library/Lockdown/data_ark.plist"
+ios.device_info "手机号码"
+  key = "ReportedPhoneNumber"
+  name = "手机号码"
+  value = "+8613800138000"
+  from "part:0/private/var/wireless/Library/Preferences/com.apple.commcenter.plist"
+ios.device_info "IMEI"
+  key = "imeis"
+  name = "IMEI"
+  value = "350000000000001"
+  from "part:0/private/var/wireless/Library/Preferences/com.apple.commcenter.plist"
+ios.device_info "iCloud 备份已开启"
+  key = "CloudBackupEnabled"
+  name = "iCloud 备份已开启"
+  value = "true"
+  from "part:0/private/var/mobile/Library/Preferences/com.apple.mobile.ldbackup.plist"
+ios.device_info "最近的 iCloud 备份"
+  key = "LastCloudBackupDate"
+  name = "最近的 iCloud 备份"
+  value = "2023-03-08T20:26:40.5Z"
+  from "part:0/private/var/mobile/Library/Preferences/com.apple.mobile.ldbackup.plist"
+ios.device_info "序列号"
+  key = "SerialNumber"
+  name = "序列号"
+  value = "SERIAL"
+  from "part:0/private/var/root/Library/Caches/locationd/consolidated.db" ("TableInfo 表")
+profile.fact "timezone"
+  key = "timezone"
+  system = "ios@part:0"
+  value = "Asia/Shanghai"
+profile.fact "hostname"
+  key = "hostname"
+  system = "ios@part:0"
+  value = "测试 iPhone"
+== history
+ios.system_event "系统更新 iOS 17.1.1 21B91"
+  detail = "iOS 17.1.1 21B91"
+  kind = "update"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/containers/Data/System/S/history/installHistory.db" ("logs 表，行 1")
+== accounts
+ios.account "me@example.com (iCloud)"
+  added = "2023-03-08T20:26:40Z"
+  identifier = "ID"
+  kind = "iCloud"
+  username = "me@example.com"
+  from "part:0/private/var/mobile/Library/Accounts/Accounts3.sqlite" ("ZACCOUNT 表，行 1")
+== devices
+ios.account_device "Mac"
+  id = "M1"
+  model = "Mac14,2"
+  name = "Mac"
+  removed = false
+  serial = "SERIAL"
+  system = "macOS 14.5"
+  updated = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Library/Application Support/com.apple.akd/devicelist.db" ("device_list 表，行 1")
+ios.account_device "Apple 账户设备"
+  id = "M2"
+  removed = true
+  removed_at = "2023-11-14T22:13:21Z"
+  updated = "2020-09-13T12:26:40Z"
+  from "part:0/private/var/mobile/Library/Application Support/com.apple.akd/devicelist.db" ("deleted_device_list 表，行 1")
+== sim
+ios.sim "+8613800138000 8986000000000000001"
+  iccid = "8986000000000000001"
+  phone = "+8613800138000"
+  slot = 1
+  updated = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/wireless/Library/Databases/CellularUsage.db" ("subscriber_info 表，行 1")
+== apps
+ios.app "地图 (com.apple.Maps)"
+  bundle = "com.apple.Maps"
+  bundle_path = "/Applications/Maps.app"
+  name = "地图"
+  version = "3.0"
+  from "part:0/private/var/mobile/Library/FrontBoard/applicationState.db" ("kvs 表，行 1")
+  from "part:0/Applications/Maps.app/Info.plist"
+ios.app "聊天 (com.example.chat)"
+  bundle = "com.example.chat"
+  bundle_path = "/private/var/containers/Bundle/Application/APP"
+  developer = "Example"
+  name = "聊天"
+  purchased = "2023-03-08T20:26:40Z"
+  purchaser = "me@example.com"
+  version = "8.0"
+  from "part:0/private/var/containers/Bundle/Application/APP/iTunesMetadata.plist"
+== permissions
+ios.permission "com.example.chat: Camera"
+  access = "allowed"
+  app = "com.example.chat"
+  modified = "2023-03-08T20:26:40Z"
+  service = "Camera"
+  from "part:0/private/var/mobile/Library/TCC/TCC.db" ("access 表，行 1")
+ios.permission "com.example.chat: Photos"
+  access = "limited"
+  app = "com.example.chat"
+  modified = "2023-03-08T20:26:40Z"
+  service = "Photos"
+  from "part:0/private/var/mobile/Library/TCC/TCC.db" ("access 表，行 2")
+== credentials
+ios.credential "Home"
+  app = "apple"
+  created = "2023-11-14T22:13:20Z"
+  kind = "wifi"
+  place = "Home"
+  secret = "password"
+  from "part:0/extra/KeychainDump/backup_keychain_v2.plist"
+ios.credential "token me"
+  account = "me"
+  app = "com.example.app"
+  kind = "app"
+  place = "token"
+  secret = "00ff"
+  from "part:0/extra/KeychainDump/backup_keychain_v2.plist"
+ios.credential "example.com ann"
+  account = "ann"
+  app = "com.apple.cfnetwork"
+  kind = "web"
+  place = "example.com"
+  secret = "secret"
+  from "part:0/extra/KeychainDump/backup_keychain_v2.plist"
+== profiles
+ios.profile "公司设备管理"
+  identifier = "com.example.mdm"
+  installed = "2023-11-14T22:13:20Z"
+  name = "公司设备管理"
+  payloads = ["com.apple.mdm"]
+  from "part:0/private/var/containers/Shared/SystemGroup/G/Library/ConfigurationProfiles/profile-1.stub"
+== wifi
+ios.wifi "Cafe"
+  joined_by_user = "2023-03-08T20:26:40Z"
+  private_address = "36:56:ee:50:83:97"
+  security = "WPA2 Personal"
+  ssid = "Cafe"
+  from "part:0/private/var/preferences/com.apple.wifi.known-networks.plist"
+ios.wifi_access_point "Cafe 00:11:22:33:44:05"
+  bssid = "00:11:22:33:44:05"
+  connected = "2023-03-08T20:26:40Z"
+  located = "2023-03-08T20:26:41Z"
+  position = {"lat": 22.5, "lon": 114.1}
+  ssid = "Cafe"
+  from "part:0/private/var/preferences/com.apple.wifi.known-networks.plist"
+ios.wifi "Home"
+  joined_by_user = "2023-03-08T20:26:40Z"
+  ssid = "Home"
+  from "part:0/private/var/preferences/SystemConfiguration/com.apple.wifi.plist"
+== bluetooth
+ios.bluetooth "耳机 00:11:22:33:44:55"
+  address = "00:11:22:33:44:55"
+  last_seen = "2023-03-08T20:26:40Z"
+  name = "耳机"
+  relation = "paired"
+  from "part:0/private/var/containers/Shared/SystemGroup/GROUP/Library/Preferences/com.apple.MobileBluetooth.devices.plist"
+ios.bluetooth "手环 Random 55:44:33:22:11:00"
+  address = "Random 55:44:33:22:11:00"
+  last_seen_raw = 12345
+  name = "手环"
+  relation = "seen_le"
+  uuid = "UUID"
+  from "part:0/private/var/containers/Shared/SystemGroup/GROUP/Library/Database/com.apple.MobileBluetooth.ledevices.other.db" ("OtherDevices 表，行 1")
+== leases
+ios.ip_lease "192.168.1.5 (Cafe)"
+  address = "192.168.1.5"
+  interface = "en0"
+  length = 86400
+  router_hardware = "00:11:22:33:44:55"
+  ssid = "Cafe"
+  started = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/db/dhcpclient/leases/en0.plist"
+== usage
+ios.data_usage "com.example.chat"
+  bundle = "com.example.chat"
+  cellular_in = 30
+  cellular_out = 4
+  counted = "2023-03-08T20:28:20Z"
+  first = "2023-03-08T20:26:40Z"
+  last = "2023-03-08T20:28:20Z"
+  process = "Chat"
+  wifi_in = 1000
+  wifi_out = 200
+  from "part:0/private/var/wireless/Library/Databases/DataUsage.sqlite" ("ZLIVEUSAGE 表，行 1")
+== pairings
+ios.pairing "WORK-PC"
+  created = "2023-03-08T20:26:40Z"
+  host = "WORK-PC"
+  host_id = "HOST"
+  moved_aside = false
+  from "part:0/private/var/root/Library/Lockdown/pair_records/HOST.plist"

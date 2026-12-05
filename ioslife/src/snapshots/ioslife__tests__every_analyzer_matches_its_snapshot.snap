@@ -1,0 +1,85 @@
+---
+source: ioslife/src/tests.rs
+expression: device().snapshot(plugin)
+---
+== health
+ios.health_sample "步数 812"
+  device = "Watch6,1"
+  end = "2023-03-08T20:36:40Z"
+  kind = "steps"
+  start = "2023-03-08T20:26:40Z"
+  value = 812
+  from "part:0/private/var/mobile/Library/Health/healthdb_secure.sqlite" ("samples 表，行 1")
+ios.health_sample "心率 72 bpm"
+  device = "Watch6,1"
+  end = "2023-03-08T20:26:50Z"
+  kind = "heart_rate"
+  start = "2023-03-08T20:26:50Z"
+  unit = "bpm"
+  value = 72
+  from "part:0/private/var/mobile/Library/Health/healthdb_secure.sqlite" ("samples 表，行 2")
+== sleep
+ios.sleep "深度睡眠"
+  device = "Watch6,1"
+  duration = 3600
+  end = "2023-03-09T08:33:20Z"
+  stage = "deep"
+  start = "2023-03-09T07:33:20Z"
+  from "part:0/private/var/mobile/Library/Health/healthdb_secure.sqlite" ("samples 表，行 3")
+== workouts
+ios.workout "跑步"
+  duration = 1750.5
+  end = "2023-03-08T20:56:40Z"
+  kind = "running"
+  start = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Library/Health/healthdb_secure.sqlite" ("workout_activities 表，行 1")
+== medical
+ios.medical "Name"
+  name = "Name"
+  value = "李安"
+  from "part:0/private/var/mobile/Library/MedicalID/MedicalIDData.archive"
+ios.medical "BodyMass"
+  name = "BodyMass"
+  value = "61 kg"
+  from "part:0/private/var/mobile/Library/MedicalID/MedicalIDData.archive"
+== transactions
+ios.transaction "Coffee 28.5 CNY"
+  amount = 28.5
+  currency = "CNY"
+  kind = 0
+  merchant = "Coffee"
+  place = "Shenzhen"
+  position = {"lat": 22.5, "lon": 114.1}
+  status = 1
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Library/Passes/passes23.sqlite" ("payment_transaction 表，行 1")
+== passes
+ios.pass "Air 登机牌"
+  code = "M1LEE/AN"
+  contents = "深圳：SZX\nPEK"
+  description = "登机牌"
+  issuer = "Air"
+  kind = "pass.air"
+  relevant = "2023-11-14T22:13:20Z"
+  serial = "S1"
+  from "part:0/private/var/mobile/Library/Passes/Cards/a.pkpass/pass.json"
+== library
+ios.media_item "Song"
+  added = "2022-11-13T02:40:00Z"
+  album = "Album"
+  artist = "Band"
+  duration = 181
+  file = "ABCD.m4a"
+  id = "1"
+  title = "Song"
+  from "part:0/private/var/mobile/Media/iTunes_Control/iTunes/MediaLibrary.sqlitedb" ("item 表，行 1")
+== podcasts
+ios.podcast "Episode 1"
+  asset = "https://example.com/1.mp3"
+  duration = 1800
+  page = "https://example.com/1"
+  played = "2023-03-08T20:26:40Z"
+  plays = 2
+  show = "Show"
+  title = "Episode 1"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/PODCASTS/Documents/MTLibrary.sqlite" ("ZMTEPISODE 表，行 1")

@@ -1,0 +1,400 @@
+---
+source: iosactivity/src/tests.rs
+expression: device.snapshot(plugin)
+---
+== apps
+ios.app_use "com.example.chat"
+  app = "com.example.chat"
+  end = "2023-03-08T20:27:40Z"
+  remote = false
+  start = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db" ("ZOBJECT 表，行 1")
+ios.app_use "com.example.notes"
+  app = "com.example.notes"
+  end = "2023-03-08T20:29:20Z"
+  remote = true
+  start = "2023-03-08T20:28:20Z"
+  from "part:0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db" ("ZOBJECT 表，行 2")
+ios.app_use "com.example.map"
+  app = "com.example.map"
+  end = "2023-03-08T21:01:00Z"
+  remote = false
+  start = "2023-03-08T21:00:00Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/_DKEvent.App.InFocus/local/1000" @40+53
+ios.app_use "com.example.mail"
+  app = "com.example.mail"
+  end = "2023-03-08T20:44:10Z"
+  reason = "com.apple.SpringBoard.transitionReason.homescreen"
+  remote = false
+  start = "2023-03-08T20:43:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/App.InFocus/local/1000" @40+80
+ios.app_use "com.example.book"
+  app = "com.example.book"
+  reason = "com.apple.SpringBoard.transitionReason.homescreen"
+  remote = true
+  start = "2023-03-08T20:45:00Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/App.InFocus/remote/IPAD/1000" @40+80
+ios.app_use "com.example.web"
+  app = "com.example.web"
+  reason = "com.apple.SpringBoard.transitionReason.homescreen"
+  remote = false
+  start = "2023-03-08T20:44:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/App.InFocus/local/1000" @216+79
+== installs
+ios.install "com.example.chat"
+  account = "me@example.com"
+  app = "com.example.chat"
+  event = "installed"
+  name = "聊天"
+  purchased = "2023-03-08T20:26:40Z"
+  time = "2023-03-08T20:26:50Z"
+  version = "12"
+  from "part:0/private/var/containers/Data/System/STORE/Documents/Persistence/storeSystem.db" ("app_install 表，行 1")
+ios.install "com.example.game"
+  app = "com.example.game"
+  event = "installed"
+  time = "2023-03-08T20:40:00Z"
+  from "part:0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db" ("ZOBJECT 表，行 9")
+ios.install "com.example.burn"
+  app = "com.example.burn"
+  event = "removed"
+  time = "2023-03-08T21:18:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/App.Install/local/1000" @40+20
+ios.install "com.example.burn"
+  app = "com.example.burn"
+  event = "installed"
+  name = "阅后即焚"
+  time = "2023-11-14T22:13:20Z"
+  version = "1.0"
+  from "part:0/private/var/mobile/Containers/Data/PluginKitPlugin/STORE/Documents/AMDSQLite.db.0" ("AMDAppStoreUsageEvents 表，行 1")
+ios.install "com.example.burn"
+  app = "com.example.burn"
+  event = "removed"
+  name = "阅后即焚"
+  time = "2023-11-14T22:14:20Z"
+  version = "1.0"
+  from "part:0/private/var/mobile/Containers/Data/PluginKitPlugin/STORE/Documents/AMDSQLite.db.0" ("AMDAppStoreUsageEvents 表，行 2")
+== screentime
+ios.screen_time "com.example.chat"
+  app = "com.example.chat"
+  category = "social"
+  device = "iPhone"
+  duration = 600
+  notifications = 8
+  pickups = 3
+  start = "2023-03-08T20:26:40Z"
+  user = "Ann Lee"
+  from "part:0/private/var/mobile/Library/Application Support/com.apple.remotemanagementd/RMAdminStore-Local.sqlite" ("ZUSAGETIMEDITEM 表，行 1")
+  from "part:0/private/var/mobile/Library/Application Support/com.apple.remotemanagementd/RMAdminStore-Local.sqlite" ("ZUSAGECOUNTEDITEM 表，行 1")
+== states
+ios.device_state "锁屏"
+  end = "2023-03-08T20:31:40Z"
+  kind = "locked"
+  on = true
+  time = "2023-03-08T20:30:00Z"
+  from "part:0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db" ("ZOBJECT 表，行 4")
+ios.device_state "蓝牙 耳机"
+  end = "2023-03-08T20:35:00Z"
+  kind = "bluetooth"
+  on = true
+  time = "2023-03-08T20:33:20Z"
+  value = "耳机"
+  from "part:0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db" ("ZOBJECT 表，行 7")
+ios.device_state "电池电量 80%"
+  end = "2023-03-08T20:31:40Z"
+  kind = "battery"
+  time = "2023-03-08T20:30:00Z"
+  value = "80%"
+  from "part:0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db" ("ZOBJECT 表，行 6")
+ios.device_state "锁屏"
+  kind = "locked"
+  on = false
+  time = "2023-03-08T20:43:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/Device.ScreenLocked/local/1000" @40+2
+ios.device_state "Wi-Fi Cafe"
+  kind = "wifi"
+  on = true
+  time = "2023-03-08T20:43:20Z"
+  value = "Cafe"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/Device.Wireless.WiFi/local/1000" @40+8
+ios.device_state "开机"
+  kind = "boot"
+  on = true
+  time = "2023-03-08T21:18:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/Device.BootSession/local/1000" @40+2
+ios.device_state "时区 Asia/Shanghai"
+  kind = "time_zone"
+  time = "2023-03-08T21:18:20Z"
+  value = "Asia/Shanghai"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/Device.TimeZone/local/1000" @40+15
+ios.device_state "专注模式 工作"
+  kind = "focus"
+  on = true
+  time = "2023-03-08T21:18:20Z"
+  value = "工作"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/UserFocus.InferredMode/local/1000" @40+10
+ios.device_state "乘车"
+  kind = "automotive"
+  time = "2023-03-08T21:18:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/Motion.Activity/local/1000" @40+2
+== playbacks
+ios.playback "歌曲 歌手"
+  app = "com.apple.Music"
+  artist = "歌手"
+  end = "2023-03-08T20:38:20Z"
+  length = 200.5
+  start = "2023-03-08T20:36:40Z"
+  title = "歌曲"
+  from "part:0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db" ("ZOBJECT 表，行 8")
+ios.playback "节目 主播"
+  album = "专辑"
+  app = "com.apple.podcasts"
+  artist = "主播"
+  length = 1800
+  start = "2023-03-08T21:01:40Z"
+  title = "节目"
+  from "part:0/private/var/mobile/Library/Biome/streams/public/Media.NowPlaying/local/1000" @40+58
+== interactions
+ios.interaction "张三 (+8613800138000), ann@example.com"
+  app = "com.apple.MobileSMS"
+  direction = "outgoing"
+  end = "2023-03-08T20:26:40Z"
+  recipients = "张三 (+8613800138000), ann@example.com"
+  start = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Library/CoreDuet/People/interactionC.db" ("ZINTERACTIONS 表，行 1")
+ios.interaction "张三 (+8613800138000)"
+  app = "com.apple.mobilephone"
+  direction = "incoming"
+  end = "2023-03-08T20:28:20Z"
+  sender = "张三 (+8613800138000)"
+  start = "2023-03-08T20:28:20Z"
+  from "part:0/private/var/mobile/Library/CoreDuet/People/interactionC.db" ("ZINTERACTIONS 表，行 2")
+== notifications
+ios.notification "李四"
+  app = "com.example.chat"
+  text = "在吗"
+  time = "2023-03-08T20:26:40Z"
+  title = "李四"
+  from "part:0/private/var/mobile/Library/UserNotifications/DIRECTORY/DeliveredNotifications.plist"
+ios.notification "通知"
+  app = "com.example.chat"
+  outcome = "opened"
+  time = "2023-03-08T20:41:44Z"
+  from "part:0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db" ("ZOBJECT 表，行 14")
+ios.notification "张三"
+  app = "com.example.chat"
+  outcome = "delivered"
+  time = "2023-03-08T21:03:20Z"
+  title = "张三"
+  from "part:0/private/var/mobile/Library/Biome/streams/public/Notification/local/1000" @40+37
+== kept
+ios.kept "看照片"
+  attachment = {"root": "part:0", "path": "private/var/mobile/Library/SMS/Attachments/a.jpg"}
+  id = "M1"
+  kind = "message"
+  outgoing = false
+  sender = "张三 +8613800138000"
+  text = "看照片"
+  time = "2023-03-08T21:16:40Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/ProactiveHarvesting.Messages/local/1000" @40+99
+ios.kept "合同 见附件"
+  id = "<1@example.com>"
+  kind = "mail"
+  sender = "ann@example.com"
+  subject = "合同"
+  text = "见附件"
+  time = "2023-03-08T21:18:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/ProactiveHarvesting.Mail/local/1000" @40+68
+ios.kept "清单"
+  id = "N1"
+  kind = "note"
+  text = "清单"
+  time = "2023-03-08T21:18:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/ProactiveHarvesting.Notes/local/1000" @40+12
+== activities
+ios.user_activity "购物清单"
+  app = "com.apple.mobilenotes"
+  remote = false
+  time = "2023-03-08T20:41:40Z"
+  title = "购物清单"
+  from "part:0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db" ("ZOBJECT 表，行 10")
+ios.user_activity "公园"
+  app = "com.apple.Maps"
+  position = {"lat": 22.5, "lon": 114.1}
+  remote = true
+  time = "2023-03-08T20:41:41Z"
+  title = "公园"
+  from "part:0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db" ("ZOBJECT 表，行 11")
+ios.user_activity "https://example.com/a"
+  app = "com.example.web"
+  remote = false
+  time = "2023-03-08T20:41:42Z"
+  url = "https://example.com/a"
+  from "part:0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db" ("ZOBJECT 表，行 12")
+ios.user_activity "鞋 https://example.com/1"
+  app = "com.example.shop"
+  kind = "view"
+  remote = false
+  time = "2023-03-08T21:18:20Z"
+  title = "鞋"
+  url = "https://example.com/1"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/App.Activity/local/1000" @40+52
+ios.user_activity "example.com"
+  remote = false
+  time = "2023-03-08T21:18:20Z"
+  title = "example.com"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/Safari.Navigations/local/1000" @40+13
+ios.user_activity "订单"
+  app = "com.example.shop"
+  remote = false
+  time = "2023-11-14T22:13:20Z"
+  title = "订单"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/UniversalRecents.UserActivity.Metadata/local/1000" @40+159
+== intents
+ios.intent "INStartCallIntent"
+  action = "INStartCallIntent"
+  app = "com.apple.mobilephone"
+  remote = false
+  time = "2023-03-08T20:41:43Z"
+  from "part:0/private/var/mobile/Library/CoreDuet/Knowledge/knowledgeC.db" ("ZOBJECT 表，行 13")
+ios.intent "INSendMessageIntent hello"
+  action = "INSendMessageIntent"
+  app = "com.example.chat"
+  chat = "G1"
+  direction = "outgoing"
+  remote = false
+  siri = false
+  text = "hello"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/App.Intent/local/1000" @40+441
+ios.intent "OpenPage query\n天气"
+  action = "OpenPage"
+  app = "com.example.web"
+  remote = false
+  siri = true
+  text = "query\n天气"
+  time = "2023-03-08T21:18:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/App.Intents.Transcript/local/1000" @40+48
+ios.intent "INSendMessageIntent recipients: 张三 +8613800138000"
+  action = "INSendMessageIntent"
+  app = "com.example.chat"
+  direction = "outgoing"
+  remote = false
+  text = "recipients: 张三 +8613800138000"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/Siri.Remembers.MessageHistory/local/1000" @40+103
+== actions
+ios.action "截屏"
+  kind = "screenshot"
+  remote = false
+  time = "2023-03-08T21:18:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/Screenshots.Screenshot/local/1000" @40+2
+ios.action "阅读信息 +8613800138000"
+  kind = "read"
+  remote = false
+  text = "+8613800138000"
+  time = "2023-03-08T21:18:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/Messages.Read/local/1000" @40+16
+ios.action "共享 com.example.chat"
+  app = "com.apple.mobileslideshow"
+  kind = "share"
+  remote = false
+  text = "com.example.chat"
+  time = "2023-03-08T21:18:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/ShareSheet.Feedback/local/1000" @40+48
+ios.action "删除照片 IMG_0001.HEIC"
+  file = {"root": "part:0", "path": "private/var/mobile/Media/DCIM/100APPLE/IMG_0001.HEIC"}
+  kind = "photo_deleted"
+  remote = false
+  text = "IMG_0001.HEIC"
+  time = "2023-03-08T21:18:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/Photos.Delete/local/1000" @40+4
+ios.action "关闭闹钟"
+  kind = "alarm_stopped"
+  remote = false
+  time = "2023-03-08T21:18:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/Clock.Alarm/local/1000" @40+2
+ios.action "生物识别解锁"
+  kind = "biometry"
+  remote = false
+  time = "2023-03-08T21:18:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/LocalAuthentication.Interactive.Evaluations/local/1000" @40+8
+== privacy
+ios.resource_access "com.example.chat kTCCServiceMicrophone"
+  app = "com.example.chat"
+  end = "2023-03-08T21:21:00Z"
+  resource = "kTCCServiceMicrophone"
+  start = "2023-03-08T21:20:00Z"
+  from "part:0/private/var/mobile/Library/PrivacyAccounting/Biome/com.apple.privacy.accounting.stream.tcc/local/1000" @40+55
+== shortcuts
+ios.shortcut "回家"
+  actions = 3
+  created = "2022-11-13T02:40:00Z"
+  deleted = false
+  id = "W1"
+  name = "回家"
+  run = "2023-03-08T20:26:40Z"
+  runs = 1
+  from "part:0/private/var/mobile/Library/Shortcuts/Shortcuts.sqlite" ("ZSHORTCUT 表，行 1")
+ios.shortcut_run "回家"
+  name = "回家"
+  source = "widget"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Library/Shortcuts/Shortcuts.sqlite" ("ZSHORTCUTRUNEVENT 表，行 1")
+== alarms
+ios.alarm "07:05 起床"
+  clock = "07:05"
+  enabled = true
+  fired = "2023-11-14T22:13:20Z"
+  title = "起床"
+  from "part:0/private/var/mobile/Library/Preferences/com.apple.mobiletimerd.plist"
+== recents
+ios.recent "Ann ann@example.com"
+  address = "ann@example.com"
+  count = 2
+  kind = "email"
+  name = "Ann"
+  sender = "me@example.com"
+  source = "com.apple.mobilemail"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Library/Recents/Recents" ("recents 表，行 1")
+== replacements
+ios.text_replacement "zls 在路上了"
+  deleted = false
+  modified = "2023-03-08T20:26:40Z"
+  phrase = "在路上了"
+  shortcut = "zls"
+  from "part:0/private/var/mobile/Library/KeyboardServices/TextReplacements.db" ("ZTEXTREPLACEMENTENTRY 表，行 1")
+== searches
+ios.app_search "wea"
+  opened = "weather"
+  place = "spotlight"
+  text = "wea"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Library/Caches/com.apple.parsecd/EngagedCompletions/Cache.db" ("completion_cache_engagement 表，行 1")
+ios.app_search "海边"
+  place = "photos"
+  text = "海边"
+  from "part:0/private/var/mobile/Media/PhotoData/Caches/search/RecentSearches.plist"
+ios.app_search "钢琴"
+  place = "music"
+  text = "钢琴"
+  from "part:0/private/var/mobile/Library/Preferences/com.apple.Music.plist"
+ios.app_search "定位"
+  place = "settings"
+  text = "定位"
+  time = "2023-03-08T21:18:20Z"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/SystemSettings.SearchTerms/local/1000" @40+8
+== words
+ios.typed_word "rendezvous"
+  language = "en_US"
+  word = "rendezvous"
+  from "part:0/private/var/mobile/Library/Keyboard/en_US-dynamic.lm/dynamic-lexicon.dat" @21+10
+ios.typed_word "微信"
+  language = "en_US"
+  word = "微信"
+  from "part:0/private/var/mobile/Library/Keyboard/en_US-dynamic.lm/dynamic-lexicon.dat" @33+6
+ios.typed_word "rendezvous"
+  language = "en_US"
+  word = "rendezvous"
+  from "part:0/private/var/mobile/Library/Biome/streams/restricted/Keyboard.TokenFrequency/local/1000" @40+23

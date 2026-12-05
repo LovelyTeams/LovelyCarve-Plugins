@@ -16,7 +16,7 @@ use crate::{
         RunWarn, SystemInfo, TargetInfo, WireRecord, MAX_BLOB_CHUNK,
     },
     record::{DynamicRecord, Record, Severity, SourceRef, PROFILE_FACT},
-    schema::RecordSchema,
+    schema::{fit_value, RecordSchema},
     view::View,
     Context, Error, Result,
 };
@@ -127,6 +127,9 @@ pub struct Run {
     /// `reads`.
     reads: Arc<HashSet<String>>,
     emitter: Mutex<Emitter>,
+    /// Values that did not fit their field: how many, and what was wrong with
+    /// the first.
+    unfit: Mutex<BTreeMap<String, (u64, String)>>,
     summary: Mutex<Option<String>>,
 }
 
@@ -156,6 +159,7 @@ impl Run {
             emits,
             reads,
             emitter: Mutex::default(),
+            unfit: Mutex::default(),
             summary: Mutex::default(),
             context,
         }
@@ -390,7 +394,7 @@ impl Run {
             .emitted
     }
 
-    fn push(&self, record: WireRecord) -> Result<()> {
+    fn push(&self, mut record: WireRecord) -> Result<()> {
         if !self.emits.contains(&record.record_type) {
             return Err(Error::new(
                 "UNDECLARED_RECORD_TYPE",
@@ -409,9 +413,7 @@ impl Run {
                 ),
             )
         })?;
-        schema
-            .validate_values(&record.values)
-            .map_err(|message| Error::new("INVALID_RECORD", message))?;
+        self.fit(schema, &mut record.values)?;
         let encoded = protocol::encode(&record)?;
         if encoded.len() > MAX_RECORD_BYTES {
             return Err(Error::new(
@@ -432,6 +434,26 @@ impl Run {
         };
         if full {
             self.flush()?;
+        }
+        Ok(())
+    }
+
+    /// Makes `values` valid for `schema` ([`fit_value`]), counting those that
+    /// were cut or dropped for the run's warnings.
+    fn fit(&self, schema: &RecordSchema, values: &mut [Value]) -> Result<()> {
+        if values.len() != schema.fields.len() {
+            return schema
+                .validate_values(values)
+                .map_err(|message| Error::new("INVALID_RECORD", message));
+        }
+        for (field, value) in schema.fields.iter().zip(values) {
+            let place = || format!("{}.{}", schema.record_type, field.id);
+            let problem = fit_value(field, value)
+                .map_err(|error| Error::new("INVALID_RECORD", format!("{}: {error}", place())))?;
+            if let Some(problem) = problem {
+                let mut unfit = self.unfit.lock().unwrap_or_else(PoisonError::into_inner);
+                unfit.entry(place()).or_insert((0, problem)).0 += 1;
+            }
         }
         Ok(())
     }
@@ -475,6 +497,13 @@ impl Run {
 
     pub(crate) fn finish(&self) -> Result<RunFinish> {
         self.flush()?;
+        let unfit = std::mem::take(&mut *self.unfit.lock().unwrap_or_else(PoisonError::into_inner));
+        for (field, (count, problem)) in unfit {
+            self.warn(
+                "VALUE_UNFIT",
+                format!("{field}：{count} 个值超出字段范围，已截断或留空（{problem}）"),
+            )?;
+        }
         Ok(RunFinish {
             summary: self
                 .summary

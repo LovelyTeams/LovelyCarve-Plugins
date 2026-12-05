@@ -226,6 +226,14 @@ impl Timestamp {
         &self.0
     }
 
+    /// Seconds from this time to `end`; `None` when only one of them has a known
+    /// time zone.
+    pub fn seconds_until(&self, end: &Self) -> Option<f64> {
+        let (start, end) = (parse_timestamp(&self.0)?, parse_timestamp(&end.0)?);
+        (start.offset_minutes.is_some() == end.offset_minutes.is_some())
+            .then(|| (end.epoch_micros() - start.epoch_micros()) as f64 / 1.0e6)
+    }
+
     /// Whether the time zone is known.
     pub fn has_offset(&self) -> bool {
         parse_timestamp(&self.0).is_some_and(|parsed| parsed.offset_minutes.is_some())
@@ -369,6 +377,12 @@ mod tests {
                 .as_str(),
             "2024-01-02T11:04:05+08:00"
         );
+        let later = Timestamp::parse("2024-01-02T03:04:07.5Z").expect("time");
+        assert_eq!(
+            Timestamp::from_unix(1_704_164_645).seconds_until(&later),
+            Some(2.5)
+        );
+        assert_eq!(local.seconds_until(&later), None);
         assert_eq!(
             Timestamp::parse("2024-01-02 03:04:05").map(|time| time.0),
             Some("2024-01-02T03:04:05".to_owned())

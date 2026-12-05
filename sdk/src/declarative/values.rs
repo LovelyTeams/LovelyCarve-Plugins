@@ -11,14 +11,6 @@ use crate::{
     Timestamp,
 };
 
-/// Seconds from 1601-01-01 to 1970-01-01.
-const SECONDS_1601_TO_1970: i64 = 11_644_473_600;
-/// Seconds from 1970-01-01 to 2001-01-01.
-const SECONDS_1970_TO_2001: i64 = 978_307_200;
-/// The range [`Timestamp`] writes: years 1 to 9999.
-const EARLIEST: i64 = -62_135_596_800;
-const LATEST: i64 = 253_402_300_799;
-
 /// A value as an engine read it.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Raw {
@@ -159,68 +151,18 @@ fn boolean(raw: &Raw) -> Option<bool> {
 
 /// A number read as a time; zero, the usual "never", reads as empty.
 fn converted(conversion: TimeConversion, raw: &Raw) -> Option<Timestamp> {
-    let number = match raw {
-        Raw::Integer(number) => Number::Integer(*number),
-        Raw::Float(number) if number.fract() == 0.0 && number.abs() < 9.0e15 => {
-            Number::Integer(*number as i64)
-        }
-        Raw::Float(number) => Number::Float(*number),
+    match raw {
+        Raw::Integer(number) => conversion.read(*number),
+        Raw::Float(number) => conversion.read(*number),
         Raw::Text(text) => {
             let text = text.trim();
             match text.parse::<i64>() {
-                Ok(number) => Number::Integer(number),
-                Err(_) => Number::Float(text.parse::<f64>().ok()?),
+                Ok(number) => conversion.read(number),
+                Err(_) => conversion.read(text.parse::<f64>().ok()?),
             }
         }
-        Raw::Missing => return None,
-    };
-    let (seconds, nanos) = match number {
-        Number::Integer(0) => return None,
-        Number::Integer(number) => integer_time(conversion, i128::from(number))?,
-        Number::Float(number) if number == 0.0 || !number.is_finite() => return None,
-        Number::Float(number) => float_time(conversion, number)?,
-    };
-    (EARLIEST..=LATEST)
-        .contains(&seconds)
-        .then(|| Timestamp::from_unix_nanos(seconds, nanos))
-}
-
-enum Number {
-    Integer(i64),
-    Float(f64),
-}
-
-/// Unix seconds and nanoseconds of an integer in `conversion`'s unit.
-fn integer_time(conversion: TimeConversion, number: i128) -> Option<(i64, u32)> {
-    let (count, per_second, offset) = match conversion {
-        TimeConversion::Unix => (number, 1, 0),
-        TimeConversion::UnixMs => (number, 1_000, 0),
-        TimeConversion::Webkit => (number, 1_000_000, -i128::from(SECONDS_1601_TO_1970)),
-        TimeConversion::Filetime => (number, 10_000_000, -i128::from(SECONDS_1601_TO_1970)),
-        TimeConversion::MacAbsolute => (number, 1, i128::from(SECONDS_1970_TO_2001)),
-    };
-    let seconds = count.div_euclid(per_second) + offset;
-    let nanos = count.rem_euclid(per_second) * (1_000_000_000 / per_second);
-    Some((i64::try_from(seconds).ok()?, u32::try_from(nanos).ok()?))
-}
-
-/// Unix seconds and nanoseconds of a fractional number.
-fn float_time(conversion: TimeConversion, number: f64) -> Option<(i64, u32)> {
-    let seconds = match conversion {
-        TimeConversion::Unix => number,
-        TimeConversion::UnixMs => number / 1_000.0,
-        TimeConversion::Webkit => number / 1_000_000.0 - SECONDS_1601_TO_1970 as f64,
-        TimeConversion::Filetime => number / 10_000_000.0 - SECONDS_1601_TO_1970 as f64,
-        TimeConversion::MacAbsolute => number + SECONDS_1970_TO_2001 as f64,
-    };
-    if !seconds.is_finite() || seconds.abs() > 1.0e12 {
-        return None;
+        Raw::Missing => None,
     }
-    let whole = seconds.floor();
-    let nanos = ((seconds - whole) * 1_000_000_000.0)
-        .round()
-        .min(999_999_999.0);
-    Some((whole as i64, nanos as u32))
 }
 
 #[cfg(test)]

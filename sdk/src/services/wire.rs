@@ -201,7 +201,7 @@ pub struct PlistRead {
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct PlistDocument {
     /// Dictionaries are maps, dates RFC 3339 text, data binaries, UIDs
-    /// integers.
+    /// `{"CF$UID": n}` ([`crate::plist`]).
     pub value: Value,
     /// `xml` or `binary`.
     pub format: String,

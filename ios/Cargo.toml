@@ -1,0 +1,22 @@
+[package]
+name = "lovelycarve-ios"
+version = "0.1.0"
+edition = "2021"
+license.workspace = true
+description = "What the LovelyCarve iOS plugins share: reading a device's databases and property lists"
+publish = false
+
+[features]
+# `testing::Device`: a device to run analyzers on.
+testing = ["dep:rusqlite", "dep:tempfile", "lovelycarve-plugin/testing"]
+
+[dependencies]
+aes-gcm = { version = "0.10", default-features = false, features = ["aes"] }
+lovelycarve-plugin = { path = "../sdk", features = ["plist"] }
+percent-encoding = "2.3"
+rusqlite = { version = "0.40", features = ["bundled"], optional = true }
+serde_json = "1"
+tempfile = { version = "3", optional = true }
+
+[lints.clippy]
+uninlined_format_args = "warn"

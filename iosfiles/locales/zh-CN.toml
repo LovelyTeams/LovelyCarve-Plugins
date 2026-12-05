@@ -1,0 +1,6 @@
+# Chinese names of the iosfiles package that its code has no place for.
+"category.icloud" = "iCloud 云盘"
+"category.google_drive" = "Google 云端硬盘"
+"category.onedrive" = "OneDrive"
+"category.box" = "Box"
+"category.baidu" = "百度网盘与 TeraBox"

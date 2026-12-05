@@ -1,0 +1,75 @@
+---
+source: ioslogs/src/tests.rs
+expression: "lines.join(\"\\n\")"
+---
+== power
+ios.power_event "应用状态 com.apple.camera 8"
+  app = "com.apple.camera"
+  detail = "8"
+  kind = "app"
+  time = "2023-11-14T22:21:40Z"
+  from "part:0/private/var/containers/Shared/SystemGroup/G/Library/BatteryLife/CurrentPowerlog.PLSQL" ("PLApplicationAgent_EventForward_Application 表，行 1")
+ios.power_event "锁屏 locked"
+  detail = "locked"
+  kind = "lock"
+  time = "2023-11-14T22:38:30Z"
+  from "part:0/private/var/containers/Shared/SystemGroup/G/Library/BatteryLife/CurrentPowerlog.PLSQL" ("PLSpringBoardAgent_EventForward_SBLock 表，行 1")
+ios.power_event "相机 com.apple.camera Back / 1"
+  app = "com.apple.camera"
+  detail = "Back / 1"
+  kind = "camera"
+  time = "2023-11-14T22:21:41Z"
+  from "part:0/private/var/containers/Shared/SystemGroup/G/Library/BatteryLife/CurrentPowerlog.PLSQL" ("PLCameraAgent_EventForward_Camera 表，行 1")
+ios.power_use "com.apple.camera"
+  app = "com.apple.camera"
+  background = 3
+  screen = 61.5
+  start = "2023-11-14T22:30:10Z"
+  from "part:0/private/var/containers/Shared/SystemGroup/G/Library/BatteryLife/CurrentPowerlog.PLSQL" ("PLAppTimeService_Aggregate_AppRunTime 表，行 1")
+== installs
+ios.install_event "安装 com.example.app"
+  app = "com.example.app"
+  kind = "installed"
+  time = "2023-11-14T22:13:20"
+  from "part:0/private/var/installd/Library/Logs/MobileInstallation/mobile_installation.log.0" ("第 1 行")
+ios.install_event "卸载 com.example.app"
+  app = "com.example.app"
+  kind = "uninstalled"
+  time = "2023-11-14T22:14:20"
+  from "part:0/private/var/installd/Library/Logs/MobileInstallation/mobile_installation.log.0" ("第 2 行")
+ios.install_event "卸载 com.example.old"
+  app = "com.example.old"
+  kind = "uninstalled"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/installd/Library/MobileInstallation/UninstalledApplications.plist"
+== crashes
+ios.crash "App"
+  app = "App"
+  identifier = "com.example.app"
+  kind = "309"
+  system = "iPhone OS 17.0 (21A329)"
+  time = "2023-11-14T22:13:20+08:00"
+  version = "1.2"
+  from "part:0/private/var/mobile/Library/Logs/CrashReporter/App-2023-11-14-221320.ips"
+== shutdowns
+ios.shutdown "2023-11-14T22:13:20Z"
+  processes = ["/private/var/db/x/agent"]
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/db/diagnostics/shutdown.log" ("第 3 行")
+== changes
+ios.file_event "mobile/Media/DCIM/100APPLE/IMG_0001.HEIC"
+  created = true
+  event = 41
+  modified = false
+  path = "mobile/Media/DCIM/100APPLE/IMG_0001.HEIC"
+  removed = false
+  renamed = false
+  from "part:0/private/var/.fseventsd/0000000000000042"
+ios.file_event "mobile/Media/DCIM/100APPLE/IMG_0001.HEIC"
+  created = false
+  event = 42
+  modified = false
+  path = "mobile/Media/DCIM/100APPLE/IMG_0001.HEIC"
+  removed = true
+  renamed = false
+  from "part:0/private/var/.fseventsd/0000000000000042"

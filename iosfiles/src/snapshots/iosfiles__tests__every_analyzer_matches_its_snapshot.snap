@@ -1,0 +1,71 @@
+---
+source: iosfiles/src/tests.rs
+expression: device().snapshot(plugin)
+---
+== icloud
+ios.cloud_file "报告.pdf"
+  created = "2020-09-13T12:26:40Z"
+  deleted = false
+  folder = "com.apple.CloudDocs/工作"
+  id = "02"
+  local = {"root": "part:0", "path": "private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/工作/报告.pdf"}
+  modified = "2023-11-14T22:13:20Z"
+  name = "报告.pdf"
+  opened = "2023-11-14T22:13:21Z"
+  owner = "Mac"
+  shared = false
+  size = 4
+  from "part:0/private/var/mobile/Library/Application Support/CloudDocs/session/db/client.db" ("client_items 表，行 2")
+ios.cloud_file "old.txt"
+  created = "2020-09-13T12:26:40Z"
+  deleted = true
+  folder = "com.apple.CloudDocs"
+  id = "03"
+  modified = "2020-09-13T12:26:41Z"
+  name = "old.txt"
+  shared = false
+  size = 9
+  from "part:0/private/var/mobile/Library/Application Support/CloudDocs/session/db/client.db" ("client_items 表，行 3")
+== google_drive
+ios.cloud_file "plan.docx"
+  created = "2020-09-13T12:26:40Z"
+  deleted = true
+  folder = "My Drive"
+  id = "f"
+  modified = "2023-11-14T22:13:20Z"
+  name = "plan.docx"
+  shared = false
+  size = 100
+  from "part:0/private/var/mobile/Containers/Data/Application/DRIVE/Documents/drivekit/users/1/a-cello/cello.db" ("items 表，行 2")
+== onedrive
+ios.cloud_file "a.txt"
+  created = "2020-09-13T12:26:40Z"
+  deleted = false
+  folder = "Docs"
+  id = "B"
+  modified = "2023-11-14T22:13:20Z"
+  name = "a.txt"
+  size = 5
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/ONEDRIVE/DatabaseQt/QTMetadata.db" ("items 表，行 2")
+== box
+ios.cloud_file "b.csv"
+  deleted = false
+  folder = "Team"
+  id = "2"
+  modified = "2023-11-14T22:13:20Z"
+  name = "b.csv"
+  owner = "Ann"
+  shared = false
+  size = 7
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/BOX/Documents/db/Item.db" ("items 表，行 2")
+== baidu
+ios.cloud_file "照片.zip"
+  created = "2020-09-13T12:26:40Z"
+  deleted = false
+  folder = "/备份"
+  id = "9"
+  modified = "2023-11-14T22:13:20Z"
+  name = "照片.zip"
+  shared = false
+  size = 1024
+  from "part:0/private/var/mobile/Containers/Data/Application/BAIDU/Documents/netdisk.sqlite" ("cachefilelist 表，行 1")

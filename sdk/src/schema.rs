@@ -12,9 +12,13 @@ use std::collections::BTreeMap;
 use rmpv::Value;
 use serde::{Deserialize, Serialize};
 
+use crate::value::get;
+
+mod fit;
 mod presentation;
 pub mod traits;
 mod values;
+pub use fit::fit_value;
 pub use presentation::{MediaLayout, MessageLayout, PropertyLayout};
 pub use values::{validate_mime, value_mime, MAX_BLOB_BYTES, MAX_REF_KEYS, MAX_RUN_BLOB_BYTES};
 
@@ -496,9 +500,22 @@ impl RecordSchema {
     }
 
     /// The record title: the template filled with the values, or the key
-    /// fields (else the first non-empty text field) joined with ` · `.
+    /// fields (else the first non-empty text field) joined with ` · `. A choice
+    /// reads as its label.
     pub fn render_title(&self, values: &[Value]) -> String {
-        let text = |index: usize| values.get(index).map(display_value).unwrap_or_default();
+        let text = |index: usize| {
+            let Some(value) = values.get(index) else {
+                return String::new();
+            };
+            let choices = self
+                .fields
+                .get(index)
+                .map_or(&[][..], |field| &field.choices);
+            choices
+                .iter()
+                .find(|choice| Some(choice.id.as_str()) == value.as_str())
+                .map_or_else(|| display_value(value), |choice| choice.label.clone())
+        };
         let title = match &self.title {
             Some(template) => {
                 let mut output = String::new();
@@ -517,7 +534,12 @@ impl RecordSchema {
                         break;
                     };
                     if let Some(index) = self.field_index(&after[..end]) {
-                        output.push_str(&text(index));
+                        let value = text(index);
+                        // A missing value takes the space before it along.
+                        if value.is_empty() && output.ends_with(' ') {
+                            output.pop();
+                        }
+                        output.push_str(&value);
                     }
                     rest = &after[end + 1..];
                 }
@@ -584,7 +606,8 @@ fn title_placeholders(template: &str) -> Result<Vec<&str>, String> {
     Ok(placeholders)
 }
 
-/// A value as display text (titles, search text).
+/// A value as display text (titles, search text): a position reads as its
+/// coordinates, a file as its path.
 pub fn display_value(value: &Value) -> String {
     match value {
         Value::Nil => String::new(),
@@ -599,7 +622,14 @@ pub fn display_value(value: &Value) -> String {
             .filter(|item| !item.is_empty())
             .collect::<Vec<_>>()
             .join(", "),
-        Value::Map(_) | Value::Binary(_) | Value::Ext(..) => value.to_string(),
+        Value::Map(_) => match (get(value, "lat"), get(value, "lon"), get(value, "path")) {
+            (Some(latitude), Some(longitude), _) => {
+                format!("{}, {}", display_value(latitude), display_value(longitude))
+            }
+            (_, _, Some(path)) => display_value(path),
+            _ => value.to_string(),
+        },
+        Value::Binary(_) | Value::Ext(..) => value.to_string(),
     }
 }
 
@@ -937,6 +967,7 @@ pub fn record_schema_hash(schema: &RecordSchema) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::value::map;
 
     fn login() -> RecordSchema {
         RecordSchema::new("linux.login", "登录信息")
@@ -963,6 +994,14 @@ mod tests {
         ];
         schema.validate_values(&values).expect("valid values");
         assert_eq!(schema.render_title(&values), "root @ pts/0");
+        let choice = schema.clone().title("{user}：{outcome}");
+        assert_eq!(choice.render_title(&values), "root：成功");
+        let spaced = schema.clone().title("{user} {terminal} {outcome}");
+        let mut incomplete = values.clone();
+        incomplete[1] = Value::Nil;
+        assert_eq!(spaced.render_title(&incomplete), "root 成功");
+        let place = map([("lat", Value::F64(22.5)), ("lon", Value::F64(114.0))]);
+        assert_eq!(display_value(&place), "22.5, 114");
         let untitled = RecordSchema {
             title: None,
             ..schema.clone()

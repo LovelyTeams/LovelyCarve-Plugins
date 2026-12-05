@@ -40,12 +40,18 @@ pub enum TimeConversion {
     Unix,
     /// Milliseconds since 1970-01-01.
     UnixMs,
+    /// Microseconds since 1970-01-01.
+    UnixUs,
+    /// Nanoseconds since 1970-01-01.
+    UnixNs,
     /// Microseconds since 1601-01-01 (Chrome, WebKit).
     Webkit,
     /// 100-nanosecond intervals since 1601-01-01 (Windows FILETIME).
     Filetime,
     /// Seconds since 2001-01-01 (Apple Cocoa, Core Data).
     MacAbsolute,
+    /// Nanoseconds since 2001-01-01 (Apple Messages).
+    MacAbsoluteNs,
 }
 
 /// How one field takes its value from what the engine read.

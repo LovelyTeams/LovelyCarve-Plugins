@@ -1,0 +1,27 @@
+# English labels of the iosfiles package. Keys are stable ids; the Chinese
+# defaults are in the plugin's code.
+"plugin.name" = "iOS cloud drives"
+"plugin.description" = "Files in iCloud Drive, Baidu Netdisk, Google Drive, OneDrive and Box on an iPhone or iPad"
+
+"analyzer.icloud" = "iCloud Drive"
+"analyzer.google_drive" = "Google Drive"
+"analyzer.baidu" = "Baidu Netdisk and TeraBox"
+
+"category.icloud" = "iCloud Drive"
+"category.google_drive" = "Google Drive"
+"category.onedrive" = "OneDrive"
+"category.box" = "Box"
+"category.baidu" = "Baidu Netdisk and TeraBox"
+
+"record.ios.cloud_file" = "Cloud files"
+"field.ios.cloud_file.name" = "Name"
+"field.ios.cloud_file.folder" = "Folder"
+"field.ios.cloud_file.size" = "Size"
+"field.ios.cloud_file.created" = "Created"
+"field.ios.cloud_file.modified" = "Modified"
+"field.ios.cloud_file.opened" = "Last opened"
+"field.ios.cloud_file.owner" = "Owner or device"
+"field.ios.cloud_file.local" = "File on the device"
+"field.ios.cloud_file.shared" = "Shared"
+"field.ios.cloud_file.deleted" = "Deleted"
+"field.ios.cloud_file.id" = "File ID"

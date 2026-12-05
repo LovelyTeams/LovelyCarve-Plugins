@@ -1,0 +1,31 @@
+[package]
+name = "iosapps-plugin"
+version = "1.0.0"
+edition = "2021"
+license.workspace = true
+description = "LovelyCarve iOS app analyzers"
+publish = false
+
+[lib]
+name = "iosapps"
+crate-type = ["cdylib"]
+
+[dependencies]
+aes = "0.8"
+base64 = "0.22"
+cbc = { version = "0.1", features = ["alloc"] }
+lovelycarve-ios = { path = "../ios" }
+lovelycarve-plugin = { path = "../sdk" }
+md-5 = "0.11"
+sha1 = "0.11"
+
+[dev-dependencies]
+insta = { version = "1", default-features = false }
+lovelycarve-ios = { path = "../ios", features = ["testing"] }
+
+[lints.rust]
+# MSVC link.exe reports the import library it creates for every DLL.
+linker_messages = "allow"
+
+[lints.clippy]
+uninlined_format_args = "warn"

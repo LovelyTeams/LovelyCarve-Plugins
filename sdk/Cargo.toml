@@ -14,9 +14,12 @@ derive = ["dep:lovelycarve-plugin-derive"]
 # (lc-plugin-host, and LovelyCarve's loopback tests). Plugins themselves
 # never need it.
 loader = ["dep:libloading"]
+# `plist::parse`: property lists kept inside other data, such as a database
+# column. The `plist@1` host service reads files without it.
+plist = ["dep:plist"]
 # `testing::Harness`: runs analyzers against local directories. The harness
 # serves the `sqlite@1`, `text@1` and `plist@1` host services itself.
-testing = ["dep:chardetng", "dep:encoding_rs", "dep:plist", "dep:rusqlite", "dep:tempfile"]
+testing = ["dep:chardetng", "dep:encoding_rs", "dep:rusqlite", "dep:tempfile", "plist"]
 # Packages without a library: reading `package.toml`, building their
 # descriptor and running their engines (the shared executor
 # `lovelycarve_declarative`, `lc-plugin-host --declare`, LovelyCarve's

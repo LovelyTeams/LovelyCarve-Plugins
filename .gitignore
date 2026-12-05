@@ -5,6 +5,7 @@
 !/host/
 !/declarative/
 !/linuxinfo/
+!/ios*/
 !/scripts/
 target/
 /*/*.dll

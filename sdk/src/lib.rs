@@ -75,6 +75,7 @@ mod host;
 pub mod icon;
 #[cfg(feature = "loader")]
 pub mod loader;
+pub mod plist;
 mod plugin;
 pub mod protocol;
 pub mod reads;
@@ -86,12 +87,13 @@ pub mod services;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod text;
+pub mod time;
 pub mod value;
 mod view;
 pub mod wire;
 
 pub use analyzer::{Analyze, Analyzer, AnalyzerOption};
-pub use descriptor::{OptionValue, Permission};
+pub use descriptor::{OptionValue, Permission, TimeConversion};
 pub use detector::Detector;
 pub use error::{Error, Result};
 pub use fields::{Blob, FileLocation, Geo, RecordRef, Url};
@@ -108,5 +110,7 @@ pub use run::{Emit, Options, Profile, Run};
 pub use schema::{
     FieldKind, FieldSchema, MediaLayout, MessageLayout, PropertyLayout, RecordSchema,
 };
-pub use services::{FromSqlValue, Params, Plist, Registry, Sqlite, SqliteRow, TextReader};
+pub use services::{
+    wire::SqliteKey, FromSqlValue, Params, Plist, Registry, Sqlite, SqliteRow, TextReader,
+};
 pub use view::{Node, NodeKind, View};

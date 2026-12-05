@@ -1,0 +1,1418 @@
+---
+source: iosapps/src/tests.rs
+expression: device.snapshot(plugin)
+---
+== wechat
+app.account "我"
+  account = "wxid_me"
+  name = "我"
+  username = "me2024"
+  from "part:0/private/var/mobile/Containers/Data/Application/WECHAT/Documents/672c5e3d2661612fced765e93df017e0/DB/WCDB_Contact.sqlite" ("Friend 表，行 1")
+app.contact "我"
+  account = "wxid_me"
+  name = "我"
+  username = "me2024"
+  from "part:0/private/var/mobile/Containers/Data/Application/WECHAT/Documents/672c5e3d2661612fced765e93df017e0/DB/WCDB_Contact.sqlite" ("Friend 表，行 1")
+app.contact "Ann"
+  account = "wxid_ann"
+  name = "Ann"
+  remark = "李安"
+  username = "ann_lee"
+  from "part:0/private/var/mobile/Containers/Data/Application/WECHAT/Documents/672c5e3d2661612fced765e93df017e0/DB/WCDB_Contact.sqlite" ("Friend 表，行 2")
+app.contact "Bob"
+  account = "wxid_bob"
+  name = "Bob"
+  from "part:0/private/var/mobile/Containers/Data/Application/WECHAT/Documents/672c5e3d2661612fced765e93df017e0/DB/WCDB_Contact.sqlite" ("Friend 表，行 3")
+app.group "周末爬山"
+  account = "1@chatroom"
+  members = ["李安 (wxid_ann)", "Bob (wxid_bob)"]
+  name = "周末爬山"
+  from "part:0/private/var/mobile/Containers/Data/Application/WECHAT/Documents/672c5e3d2661612fced765e93df017e0/DB/WCDB_Contact.sqlite" ("Friend 表，行 4")
+app.message "走吗？"
+  chat = "周末爬山"
+  chat_id = "1@chatroom"
+  deleted = false
+  id = "9005"
+  outgoing = false
+  sender = "Bob"
+  text = "走吗？"
+  time = "2023-11-14T22:14:00Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/WECHAT/Documents/672c5e3d2661612fced765e93df017e0/DB/message_1.sqlite" ("Chat_70fe11374ac3cefeabf06c5d13bf8b18 表，行 1")
+app.message "你好"
+  chat = "李安"
+  chat_id = "wxid_ann"
+  deleted = false
+  id = "9001"
+  outgoing = false
+  sender = "李安"
+  text = "你好"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/WECHAT/Documents/672c5e3d2661612fced765e93df017e0/DB/message_1.sqlite" ("Chat_d9f681b435adf19cd4ebc18e5ed85c78 表，行 1")
+app.message "图片"
+  attachment = {"root": "part:0", "path": "private/var/mobile/Containers/Data/Application/WECHAT/Documents/672c5e3d2661612fced765e93df017e0/Img/d9f681b435adf19cd4ebc18e5ed85c78/2.pic"}
+  chat = "李安"
+  chat_id = "wxid_ann"
+  deleted = false
+  id = "9002"
+  kind = "image"
+  outgoing = true
+  time = "2023-11-14T22:13:30Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/WECHAT/Documents/672c5e3d2661612fced765e93df017e0/DB/message_1.sqlite" ("Chat_d9f681b435adf19cd4ebc18e5ed85c78 表，行 2")
+app.message "位置 南山"
+  chat = "李安"
+  chat_id = "wxid_ann"
+  deleted = false
+  id = "9003"
+  kind = "location"
+  outgoing = false
+  position = {"lat": 22.5, "lon": 114.1}
+  sender = "李安"
+  text = "南山"
+  time = "2023-11-14T22:13:40Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/WECHAT/Documents/672c5e3d2661612fced765e93df017e0/DB/message_1.sqlite" ("Chat_d9f681b435adf19cd4ebc18e5ed85c78 表，行 3")
+app.message "已撤回 \"Ann\" 撤回了一条消息"
+  chat = "李安"
+  chat_id = "wxid_ann"
+  deleted = true
+  id = "9004"
+  kind = "revoked"
+  outgoing = false
+  text = "\"Ann\" 撤回了一条消息"
+  time = "2023-11-14T22:13:50Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/WECHAT/Documents/672c5e3d2661612fced765e93df017e0/DB/message_1.sqlite" ("Chat_d9f681b435adf19cd4ebc18e5ed85c78 表，行 4")
+== whatsapp
+app.message "你好"
+  chat = "Ann Lee"
+  chat_id = "8613800138000@s.whatsapp.net"
+  deleted = false
+  id = "M1"
+  outgoing = false
+  sender = "Ann Lee (+8613800138000)"
+  text = "你好"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/WHATSAPP/ChatStorage.sqlite" ("ZWAMESSAGE 表，行 1")
+app.message "图片"
+  attachment = {"root": "part:0", "path": "private/var/mobile/Containers/Shared/AppGroup/WHATSAPP/Message/Media/1@s.whatsapp.net/a/photo.jpg"}
+  chat = "Ann Lee"
+  chat_id = "8613800138000@s.whatsapp.net"
+  deleted = false
+  id = "M2"
+  kind = "image"
+  outgoing = true
+  time = "2023-03-08T20:26:50Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/WHATSAPP/ChatStorage.sqlite" ("ZWAMESSAGE 表，行 2")
+app.message "位置"
+  chat = "周末"
+  chat_id = "1@g.us"
+  deleted = false
+  id = "M3"
+  kind = "location"
+  outgoing = false
+  position = {"lat": 22.5, "lon": 114.1}
+  sender = "Bob (+15550100001)"
+  time = "2023-03-08T20:27:00Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/WHATSAPP/ChatStorage.sqlite" ("ZWAMESSAGE 表，行 3")
+app.message "已撤回"
+  chat = "Ann Lee"
+  chat_id = "8613800138000@s.whatsapp.net"
+  deleted = true
+  id = "M4"
+  kind = "revoked"
+  outgoing = false
+  sender = "Ann Lee (+8613800138000)"
+  time = "2023-03-08T20:27:10Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/WHATSAPP/ChatStorage.sqlite" ("ZWAMESSAGE 表，行 4")
+app.contact "Ann Lee"
+  about = "忙"
+  account = "8613800138000@s.whatsapp.net"
+  name = "Ann Lee"
+  phone = "+86 138 0013 8000"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/WHATSAPP/ContactsV2.sqlite" ("ZWAADDRESSBOOKCONTACT 表，行 1")
+app.group "周末"
+  account = "1@g.us"
+  created = "2022-11-13T02:40:00Z"
+  members = ["Bob (+15550100001)"]
+  name = "周末"
+  owner = "Bob (+15550100001)"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/WHATSAPP/ChatStorage.sqlite" ("ZWACHATSESSION 表，行 2")
+app.call "Ann Lee (+8613800138000)"
+  direction = "incoming"
+  duration = 60.5
+  outcome = "ended"
+  party = "Ann Lee (+8613800138000)"
+  time = "2023-03-08T20:28:20Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/WHATSAPP/CallHistory.sqlite" ("ZWACDCALLEVENT 表，行 1")
+== telegram
+app.group "同学"
+  account = "-100"
+  created = "2020-09-13T12:26:40Z"
+  members = []
+  name = "同学"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TELEGRAM/telegram-data/account-1/postbox/db/db_sqlite" ("t2 表，行 -100")
+app.account "我"
+  account = "1"
+  name = "我"
+  phone = "8613800138000"
+  username = "me"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TELEGRAM/telegram-data/account-1/postbox/db/db_sqlite" ("t2 表，行 1")
+app.contact "我"
+  account = "1"
+  name = "我"
+  phone = "8613800138000"
+  username = "me"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TELEGRAM/telegram-data/account-1/postbox/db/db_sqlite" ("t2 表，行 1")
+app.contact "Ann"
+  account = "5"
+  name = "Ann"
+  username = "ann_lee"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TELEGRAM/telegram-data/account-1/postbox/db/db_sqlite" ("t2 表，行 5")
+app.message "你好"
+  chat = "Ann"
+  chat_id = "5"
+  deleted = false
+  id = "5/1"
+  outgoing = false
+  sender = "Ann"
+  text = "你好"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TELEGRAM/telegram-data/account-1/postbox/db/db_sqlite" ("t7 表，消息 1")
+app.message "图片"
+  attachment = {"root": "part:0", "path": "private/var/mobile/Containers/Shared/AppGroup/TELEGRAM/telegram-data/account-1/postbox/media/telegram-cloud-photo-size-2-77-x"}
+  chat = "Ann"
+  chat_id = "5"
+  deleted = false
+  id = "5/2"
+  kind = "image"
+  outgoing = true
+  time = "2023-11-14T22:13:30Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TELEGRAM/telegram-data/account-1/postbox/db/db_sqlite" ("t7 表，消息 2")
+app.call "Ann"
+  direction = "incoming"
+  duration = 42
+  outcome = "ended"
+  party = "Ann"
+  time = "2023-11-14T22:13:40Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TELEGRAM/telegram-data/account-1/postbox/db/db_sqlite" ("t7 表，消息 3")
+app.message "通话"
+  chat = "Ann"
+  chat_id = "5"
+  deleted = false
+  id = "5/3"
+  kind = "call"
+  outgoing = false
+  sender = "Ann"
+  time = "2023-11-14T22:13:40Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TELEGRAM/telegram-data/account-1/postbox/db/db_sqlite" ("t7 表，消息 3")
+== potato
+app.contact "小 李"
+  account = "7"
+  name = "小 李"
+  phone = "8613800138000"
+  time = "2023-11-14T22:13:20Z"
+  username = "li"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/POTATO/Documents/tgdata.db" ("users_v29 表，行 7")
+app.message "在吗"
+  chat = "小 李"
+  chat_id = "7"
+  deleted = false
+  id = "1"
+  outgoing = false
+  sender = "小 李"
+  text = "在吗"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/POTATO/Documents/tgdata.db" ("messages_v29 表，行 1")
+app.message "图片"
+  attachment = {"root": "part:0", "path": "private/var/mobile/Containers/Shared/AppGroup/POTATO/Documents/files/image-remote-1234/image.jpg"}
+  chat = "小 李"
+  chat_id = "7"
+  deleted = false
+  id = "2"
+  kind = "image"
+  outgoing = true
+  time = "2023-11-14T22:13:21Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/POTATO/Documents/tgdata.db" ("messages_v29 表，行 2")
+app.message "位置"
+  chat = "小 李"
+  chat_id = "7"
+  deleted = false
+  id = "3"
+  kind = "location"
+  outgoing = false
+  position = {"lat": 22.5, "lon": 114.1}
+  sender = "小 李"
+  time = "2023-11-14T22:13:22Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/POTATO/Documents/tgdata.db" ("messages_v29 表，行 3")
+app.message "hello"
+  chat = "工作群"
+  chat_id = "50"
+  deleted = false
+  id = "5"
+  outgoing = false
+  sender = "小 李"
+  text = "hello"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/POTATO/Documents/tgdata.db" ("channel_messages_v29 表，行 1")
+== messenger
+app.message "hi"
+  chat = "Ann, Me"
+  chat_id = "9"
+  deleted = false
+  id = "m1"
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/MESSENGER/lightspeed-userDatabases/100.db" ("thread_messages 表，行 1")
+app.message "通话"
+  chat = "Ann, Me"
+  chat_id = "9"
+  deleted = false
+  id = "m2"
+  kind = "call"
+  outgoing = true
+  time = "2023-11-14T22:13:21Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/MESSENGER/lightspeed-userDatabases/100.db" ("thread_messages 表，行 2")
+app.message "sealed"
+  chat = "Me, Ann"
+  chat_id = "4"
+  deleted = false
+  id = "1"
+  outgoing = false
+  sender = "Ann"
+  text = "sealed"
+  time = "2023-11-14T22:13:22Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/MESSENGER/lightspeed-userDatabases/100.db" ("client_messages 表，行 1")
+app.message "图片"
+  chat = "Me, Ann"
+  chat_id = "4"
+  deleted = false
+  id = "2"
+  kind = "image"
+  outgoing = true
+  time = "2023-11-14T22:13:23Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/MESSENGER/lightspeed-userDatabases/100.db" ("client_messages 表，行 2")
+app.account "Me"
+  account = "100"
+  name = "Me"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/MESSENGER/lightspeed-userDatabases/100.db" ("contacts 表，行 1")
+app.contact "Me"
+  account = "100"
+  name = "Me"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/MESSENGER/lightspeed-userDatabases/100.db" ("contacts 表，行 1")
+app.contact "Ann"
+  account = "200"
+  name = "Ann"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/MESSENGER/lightspeed-userDatabases/100.db" ("contacts 表，行 2")
+== instagram
+app.message "hi"
+  chat = "t1"
+  chat_id = "t1"
+  deleted = false
+  id = "m1"
+  outgoing = false
+  sender = "Ann Lee"
+  text = "hi"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/INSTAGRAM/Library/Application Support/DirectSQLiteDatabase/1.db" ("messages 表，行 1")
+== twitter
+app.account "Me"
+  account = "1"
+  name = "Me"
+  from "part:0/private/var/mobile/Containers/Data/Application/X/Library/Caches/com.atebits.tweetie.direct-message.cache/1"
+app.contact "Me"
+  account = "1"
+  name = "Me"
+  from "part:0/private/var/mobile/Containers/Data/Application/X/Library/Caches/com.atebits.tweetie.direct-message.cache/1"
+app.contact "Ann"
+  account = "2"
+  name = "Ann"
+  username = "ann"
+  from "part:0/private/var/mobile/Containers/Data/Application/X/Library/Caches/com.atebits.tweetie.direct-message.cache/1"
+app.message "hi"
+  chat = "Ann"
+  chat_id = "1-2"
+  deleted = false
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/X/Library/Caches/com.atebits.tweetie.direct-message.cache/1"
+app.message "yo"
+  chat = "Ann"
+  chat_id = "1-2"
+  deleted = false
+  outgoing = true
+  text = "yo"
+  time = "2023-11-14T22:13:21Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/X/Library/Caches/com.atebits.tweetie.direct-message.cache/1"
+== line
+app.message "你好"
+  chat = "Ann"
+  chat_id = "u2"
+  deleted = false
+  id = "901"
+  outgoing = false
+  sender = "Ann"
+  text = "你好"
+  time = "2023-11-14T22:13:20.123Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/LINE/Library/Application Support/PrivateStore/P_u1/Messages/Line.sqlite" ("ZMESSAGE 表，行 1")
+app.message "图片"
+  attachment = {"root": "part:0", "path": "private/var/mobile/Containers/Shared/AppGroup/LINE/Library/Application Support/PrivateStore/P_u1/Message Attachments/u2/902.jpg"}
+  chat = "Ann"
+  chat_id = "u2"
+  deleted = false
+  id = "902"
+  kind = "image"
+  outgoing = true
+  time = "2023-11-14T22:13:21Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/LINE/Library/Application Support/PrivateStore/P_u1/Messages/Line.sqlite" ("ZMESSAGE 表，行 2")
+app.message "到了"
+  chat = "同学"
+  chat_id = "c3"
+  deleted = false
+  id = "903"
+  outgoing = false
+  sender = "Ann"
+  text = "到了"
+  time = "2023-11-14T22:13:22Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/LINE/Library/Application Support/PrivateStore/P_u1/Messages/Line.sqlite" ("ZMESSAGE 表，行 3")
+app.call "Ann"
+  direction = "outgoing"
+  party = "Ann"
+  time = "2023-11-14T22:13:23Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/LINE/Library/Application Support/PrivateStore/P_u1/Messages/Line.sqlite" ("ZMESSAGE 表，行 4")
+app.message "通话"
+  chat = "Ann"
+  chat_id = "u2"
+  deleted = false
+  id = "904"
+  kind = "call"
+  outgoing = true
+  time = "2023-11-14T22:13:23Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/LINE/Library/Application Support/PrivateStore/P_u1/Messages/Line.sqlite" ("ZMESSAGE 表，行 4")
+app.contact "Ann"
+  account = "u2"
+  blocked = false
+  name = "Ann"
+  remark = "安"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/LINE/Library/Application Support/PrivateStore/P_u1/Messages/Line.sqlite" ("ZUSER 表，行 1")
+== signal
+app.message "hi"
+  chat = "Ann Lee"
+  chat_id = "T1"
+  deleted = false
+  id = "M1"
+  outgoing = false
+  sender = "Ann Lee"
+  text = "hi"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/SIGNAL/grdb/signal.sqlite" ("model_TSInteraction 表，行 1")
+app.message "图片"
+  attachment = {"root": "part:0", "path": "private/var/mobile/Containers/Shared/AppGroup/SIGNAL/Attachments/a/1.jpg"}
+  chat = "Ann Lee"
+  chat_id = "T1"
+  deleted = false
+  id = "M2"
+  kind = "image"
+  outgoing = true
+  time = "2023-11-14T22:13:21Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/SIGNAL/grdb/signal.sqlite" ("model_TSInteraction 表，行 2")
+app.contact "Ann Lee"
+  account = "A1"
+  name = "Ann Lee"
+  phone = "+15550100001"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/SIGNAL/grdb/signal.sqlite" ("model_SignalRecipient 表，行 1")
+== snapchat
+app.contact "Ann"
+  account = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+  name = "Ann"
+  username = "ann_lee"
+  from "part:0/private/var/mobile/Containers/Data/Application/SNAPCHAT/Documents/user_scoped/u/DocObjects/primary.docobjects" ("snapchatter 表，行 1")
+app.message "hi"
+  chat = "Ann"
+  chat_id = "c1"
+  deleted = false
+  id = "c1/1"
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/SNAPCHAT/Documents/user_scoped/u/arroyo/arroyo.db" ("conversation_message 表，行 1")
+app.message "其他"
+  chat = "Ann"
+  chat_id = "c1"
+  deleted = false
+  id = "c1/2"
+  kind = "other"
+  outgoing = true
+  time = "2023-11-14T22:13:21Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/SNAPCHAT/Documents/user_scoped/u/arroyo/arroyo.db" ("conversation_message 表，行 2")
+== discord
+app.message "hi"
+  chat = "Club / general"
+  chat_id = "90"
+  deleted = false
+  id = "1"
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-11-14T22:13:20.5+00:00"
+  from "part:0/private/var/mobile/Containers/Data/Application/DISCORD/Library/Caches/kv-storage/@account.100/a" ("messages0 表，行 1")
+app.message "图片 a.png"
+  chat = "Club / general"
+  chat_id = "90"
+  deleted = false
+  id = "2"
+  kind = "image"
+  outgoing = true
+  text = "a.png"
+  time = "2023-11-14T22:13:30+00:00"
+  from "part:0/private/var/mobile/Containers/Data/Application/DISCORD/Library/Caches/kv-storage/@account.100/a" ("messages0 表，行 2")
+== tiktok
+app.contact "安"
+  account = "200"
+  name = "安"
+  username = "ann"
+  from "part:0/private/var/mobile/Containers/Data/Application/TIKTOK/Library/Application Support/AwemeIM.db" ("AwemeContactsV5 表，行 1")
+app.message "你好"
+  chat = "安"
+  chat_id = "0:1:100:200"
+  deleted = false
+  id = "1"
+  outgoing = false
+  sender = "安"
+  text = "你好"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/TIKTOK/Library/Application Support/ChatFiles/100/db.sqlite" ("TIMMessageORM 表，行 1")
+app.message "[图片]"
+  chat = "安"
+  chat_id = "0:1:100:200"
+  deleted = true
+  id = "2"
+  outgoing = true
+  text = "[图片]"
+  time = "2023-11-14T22:13:21Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/TIKTOK/Library/Application Support/ChatFiles/100/db.sqlite" ("TIMMessageORM 表，行 2")
+== kakaotalk
+app.contact "Ann"
+  account = "123456789"
+  name = "Ann"
+  username = "ann"
+  from "part:0/private/var/mobile/Containers/Data/Application/KAKAO/Library/PrivateDocuments/Talk.sqlite" ("ZUSER 表，行 1")
+app.message "안녕하세요"
+  chat = "친구"
+  chat_id = "5"
+  deleted = false
+  id = "1"
+  sender = "Ann"
+  text = "안녕하세요"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/KAKAO/Library/PrivateDocuments/Message.sqlite" ("Message 表，行 1")
+== viber
+app.message "hi"
+  chat = "Ann Lee"
+  chat_id = "1"
+  deleted = false
+  id = "1"
+  outgoing = false
+  sender = "Ann Lee"
+  text = "hi"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/VIBER/com.viber/database/Contacts.data" ("ZVIBERMESSAGE 表，行 1")
+app.message "图片"
+  attachment = {"root": "part:0", "path": "private/var/mobile/Containers/Data/Application/com.viber/Documents/Attachments/a.jpg"}
+  chat = "Ann Lee"
+  chat_id = "1"
+  deleted = false
+  id = "2"
+  kind = "image"
+  outgoing = true
+  time = "2023-03-08T20:26:41Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/VIBER/com.viber/database/Contacts.data" ("ZVIBERMESSAGE 表，行 2")
+app.call "+15550100001"
+  direction = "incoming"
+  duration = 30
+  party = "+15550100001"
+  time = "2023-03-08T20:26:42Z"
+  video = true
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/VIBER/com.viber/database/Contacts.data" ("ZRECENT 表，行 1")
+app.contact "Ann Lee"
+  account = "C1"
+  name = "Ann Lee"
+  phone = "+15550100001"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/VIBER/com.viber/database/Contacts.data" ("ZABCONTACT 表，行 1")
+app.account "我"
+  created = "2020-09-13T12:26:40Z"
+  name = "我"
+  phone = "+86 138 0013 8000"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/VIBER/com.viber/settings/Settings.data" ("Data 表")
+== kik
+app.message "hi"
+  chat = "Ann"
+  chat_id = "ann@talk.kik.com"
+  deleted = false
+  id = "1"
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/KIK/cores/private/ab/kik.sqlite" ("ZKIKMESSAGE 表，行 1")
+app.message "消息"
+  attachment = {"root": "part:0", "path": "private/var/mobile/Containers/Shared/AppGroup/KIK/cores/private/ab/content_manager/data_cache/F1"}
+  chat = "Ann"
+  chat_id = "ann@talk.kik.com"
+  deleted = false
+  id = "2"
+  outgoing = true
+  time = "2023-03-08T20:26:41Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/KIK/cores/private/ab/kik.sqlite" ("ZKIKMESSAGE 表，行 2")
+app.contact "Ann"
+  account = "ann@talk.kik.com"
+  name = "Ann"
+  username = "ann"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/KIK/cores/private/ab/kik.sqlite" ("ZKIKUSER 表，行 1")
+== imo
+app.message "hi"
+  chat = "Ann"
+  chat_id = "b1"
+  deleted = false
+  id = "1"
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/IMO/Documents/IMODb2.sqlite" ("ZIMOCHATMSG 表，行 1")
+app.contact "Ann"
+  account = "b1"
+  name = "Ann"
+  phone = "+15550100001"
+  from "part:0/private/var/mobile/Containers/Data/Application/IMO/Documents/IMODb2.sqlite" ("ZIMOCONTACT 表，行 1")
+app.account "Me"
+  account = "b9"
+  name = "Me"
+  from "part:0/private/var/mobile/Containers/Data/Application/IMO/Documents/IMODb2.sqlite" ("ZIMOKEYVAL 表")
+== zalo
+app.contact "Ann"
+  account = "200"
+  name = "Ann"
+  from "part:0/private/var/mobile/Containers/Data/Application/ZALO/Documents/profile.sqlite" ("ProfileEntity 表，行 1")
+app.message "hi"
+  chat = "Ann"
+  chat_id = "200"
+  deleted = false
+  id = "1"
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/ZALO/Documents/chat_dbs/100/200.db" ("ChatContent 表，行 1")
+app.message "图片"
+  attachment = {"root": "part:0", "path": "private/var/mobile/Containers/Data/Application/ZALO/Documents/100/5/a.jpg"}
+  chat = "Ann"
+  chat_id = "200"
+  deleted = false
+  id = "2"
+  kind = "image"
+  outgoing = true
+  time = "2023-11-14T22:13:21Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/ZALO/Documents/chat_dbs/100/200.db" ("ChatContent 表，行 2")
+== vk
+app.contact "Ann Lee"
+  account = "200"
+  name = "Ann Lee"
+  username = "ann"
+  from "part:0/private/var/mobile/Containers/Data/Application/VK/Library/Application Support/VKM_1/content-store.sqlite" ("user 表，行 1")
+app.message "hi"
+  chat = "Ann Lee"
+  chat_id = "200"
+  deleted = false
+  id = "1"
+  outgoing = false
+  sender = "Ann Lee"
+  text = "hi"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/VK/Library/Application Support/VKM_1/messages-store.sqlite" ("message 表，行 1")
+== odnoklassniki
+app.contact "Ann"
+  account = "200"
+  name = "Ann"
+  from "part:0/private/var/mobile/Containers/Data/Application/OK/Library/Application Support/ru.ok.tt/a/app.db" ("database2 表，行 1")
+app.message "привет"
+  chat = "Друзья"
+  chat_id = "k1"
+  deleted = false
+  id = "9"
+  outgoing = false
+  sender = "Ann"
+  text = "привет"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/OK/Library/Application Support/ru.ok.tt/a/app.db" ("database2 表，行 3")
+== threema
+app.message "hi"
+  chat = "Ann"
+  chat_id = "1"
+  deleted = false
+  id = "01"
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/THREEMA/ThreemaData.sqlite" ("ZMESSAGE 表，行 1")
+app.message "图片"
+  attachment = {"root": "part:0", "path": "private/var/mobile/Containers/Shared/AppGroup/THREEMA/.ThreemaData_SUPPORT/_EXTERNAL_DATA/F1"}
+  chat = "Ann"
+  chat_id = "1"
+  deleted = false
+  id = "02"
+  kind = "image"
+  outgoing = true
+  time = "2023-03-08T20:26:41Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/THREEMA/ThreemaData.sqlite" ("ZMESSAGE 表，行 2")
+app.contact "Ann"
+  account = "ABCDEFGH"
+  name = "Ann"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/THREEMA/ThreemaData.sqlite" ("ZCONTACT 表，行 1")
+== wire
+app.message "hi"
+  chat = "Ann"
+  chat_id = "1"
+  deleted = false
+  id = "1"
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/WIRE/AccountData/A/store/store.wiredatabase" ("ZMESSAGE 表，行 1")
+app.message "gone"
+  chat = "Ann"
+  chat_id = "1"
+  deleted = true
+  id = "2"
+  outgoing = true
+  text = "gone"
+  time = "2023-03-08T20:26:41Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/WIRE/AccountData/A/store/store.wiredatabase" ("ZMESSAGE 表，行 2")
+app.account "Me"
+  account = "01"
+  name = "Me"
+  username = "me"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/WIRE/AccountData/A/store/store.wiredatabase" ("ZUSER 表，行 1")
+app.contact "Me"
+  account = "01"
+  name = "Me"
+  username = "me"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/WIRE/AccountData/A/store/store.wiredatabase" ("ZUSER 表，行 1")
+app.contact "Ann"
+  account = "02"
+  name = "Ann"
+  username = "ann"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/WIRE/AccountData/A/store/store.wiredatabase" ("ZUSER 表，行 2")
+== session
+app.message "hi"
+  chat = "Ann"
+  chat_id = "05a"
+  deleted = false
+  id = "1"
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/SESSION/database/Session.sqlite" ("interaction 表，行 1")
+app.message "yo"
+  chat = "Ann"
+  chat_id = "05a"
+  deleted = false
+  id = "2"
+  outgoing = true
+  text = "yo"
+  time = "2023-11-14T22:13:21Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/SESSION/database/Session.sqlite" ("interaction 表，行 2")
+app.contact "Ann"
+  account = "05a"
+  blocked = false
+  name = "Ann"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/SESSION/database/Session.sqlite" ("contact 表，行 1")
+== simplex
+warning DATABASE_ENCRYPTED: "private/var/mobile/Containers/Shared/AppGroup/SIMPLEX/simplex_v1_chat.db：数据库已加密，检材中没有它的密钥"
+== teams
+app.message "a & b"
+  chat = "周会"
+  chat_id = "t1"
+  deleted = false
+  id = "m1"
+  outgoing = false
+  sender = "Ann"
+  text = "a & b"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TEAMS/SkypeSpacesDogfood/a/Skype-1.sqlite" ("ZSMESSAGE 表，行 1")
+app.call "Ann"
+  direction = "incoming"
+  duration = 60
+  outcome = "ended"
+  party = "Ann"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TEAMS/SkypeSpacesDogfood/a/Skype-1.sqlite" ("ZSMESSAGE 表，行 2")
+app.message "通话 Call log"
+  chat = "周会"
+  chat_id = "t1"
+  deleted = false
+  id = "m2"
+  kind = "call"
+  outgoing = false
+  sender = "Ann"
+  text = "Call log"
+  time = "2023-03-08T20:26:41Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TEAMS/SkypeSpacesDogfood/a/Skype-1.sqlite" ("ZSMESSAGE 表，行 2")
+app.message "会话事件 TopicUpdate 周会"
+  chat = "周会"
+  chat_id = "t1"
+  deleted = false
+  id = "m3"
+  kind = "event"
+  outgoing = false
+  text = "TopicUpdate 周会"
+  time = "2023-03-08T20:26:42Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TEAMS/SkypeSpacesDogfood/a/Skype-1.sqlite" ("ZSMESSAGE 表，行 3")
+app.message "位置 Park"
+  chat = "周会"
+  chat_id = "t1"
+  deleted = false
+  id = "m4"
+  kind = "location"
+  outgoing = false
+  position = {"lat": 22.5, "lon": 114.1}
+  sender = "Ann"
+  text = "Park"
+  time = "2023-03-08T20:26:43Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TEAMS/SkypeSpacesDogfood/a/Skype-1.sqlite" ("ZSMESSAGE 表，行 4")
+app.contact "Ann"
+  account = "U2"
+  name = "Ann"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TEAMS/SkypeSpacesDogfood/a/Skype-1.sqlite" ("ZUSER 表，行 1")
+== slack
+app.message "hi"
+  chat = "Ann"
+  chat_id = "D1"
+  deleted = false
+  id = "1"
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-11-14T22:13:20.5Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/SLACK/T1/ModelDatabase/db.sqlite" ("ZCOREDATAMESSAGE 表，行 1")
+app.message "all"
+  chat = "general"
+  chat_id = "C1"
+  deleted = false
+  id = "2"
+  outgoing = true
+  text = "all"
+  time = "2023-11-14T22:13:21Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/SLACK/T1/ModelDatabase/db.sqlite" ("ZCOREDATAMESSAGE 表，行 2")
+app.account "Me"
+  account = "U1"
+  email = "me@example.com"
+  name = "Me"
+  username = "me"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/SLACK/T1/ModelDatabase/db.sqlite" ("ZCOREDATAUSER 表，行 1")
+app.contact "Me"
+  account = "U1"
+  email = "me@example.com"
+  name = "Me"
+  username = "me"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/SLACK/T1/ModelDatabase/db.sqlite" ("ZCOREDATAUSER 表，行 1")
+app.contact "Ann"
+  account = "U2"
+  name = "Ann"
+  username = "ann"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/SLACK/T1/ModelDatabase/db.sqlite" ("ZCOREDATAUSER 表，行 2")
+app.message "old"
+  chat = "random"
+  chat_id = "C2"
+  deleted = false
+  id = "1"
+  outgoing = false
+  sender = "Bob"
+  text = "old"
+  time = "2023-11-14T22:13:22.0001Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/SLACK/Library/Application Support/Slack/a/b/main_db" ("ZSLKMESSAGE 表，行 1")
+app.message "mine"
+  chat = "random"
+  chat_id = "C2"
+  deleted = false
+  id = "2"
+  outgoing = true
+  sender = "Me"
+  text = "mine"
+  time = "2023-11-14T22:13:23.0001Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/SLACK/Library/Application Support/Slack/a/b/main_db" ("ZSLKMESSAGE 表，行 2")
+app.contact "Me"
+  account = "U1"
+  name = "Me"
+  username = "me"
+  from "part:0/private/var/mobile/Containers/Data/Application/SLACK/Library/Application Support/Slack/a/b/main_db" ("ZSLKCOREDATAUSER 表，行 1")
+app.contact "Bob"
+  account = "U3"
+  name = "Bob"
+  username = "bob"
+  from "part:0/private/var/mobile/Containers/Data/Application/SLACK/Library/Application Support/Slack/a/b/main_db" ("ZSLKCOREDATAUSER 表，行 2")
+== zoom
+app.message "see"
+  attachment = {"root": "part:0", "path": "private/var/mobile/Containers/Data/Application/ZOOM/Documents/data/me@xmpp.zoom.us/a.png"}
+  chat = "ann@xmpp.zoom.us"
+  chat_id = "ann@xmpp.zoom.us"
+  deleted = false
+  id = "m1"
+  outgoing = false
+  sender = "Ann"
+  text = "see"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/ZOOM/Documents/data/me@xmpp.zoom.us/me.asyn.db" ("msg_t_1 表，行 1")
+app.call "Ann → Me"
+  duration = 60
+  party = "Ann → Me"
+  time = "2023-11-14T22:13:21Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/ZOOM/Documents/data/me@xmpp.zoom.us/me.asyn.db" ("zoom_mm_call_history 表，行 1")
+== google_chat
+app.message "hi"
+  chat = "Team"
+  chat_id = "g1"
+  deleted = false
+  id = "m1"
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/CHAT/Documents/user_accounts/100/dynamite.db" ("topic_messages 表，行 1")
+app.message "yes"
+  chat = "Team"
+  chat_id = "g1"
+  deleted = false
+  id = "m2"
+  outgoing = true
+  text = "yes"
+  time = "2023-11-14T22:13:21Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/CHAT/Documents/user_accounts/100/dynamite.db" ("topic_messages 表，行 2")
+app.contact "Me"
+  account = "100"
+  name = "Me"
+  from "part:0/private/var/mobile/Containers/Data/Application/CHAT/Documents/user_accounts/100/dynamite.db" ("users 表，行 1")
+app.contact "Ann"
+  account = "200"
+  email = "ann@example.com"
+  name = "Ann"
+  from "part:0/private/var/mobile/Containers/Data/Application/CHAT/Documents/user_accounts/100/dynamite.db" ("users 表，行 2")
+== google_voice
+app.message "hi"
+  chat = "+15550100001"
+  chat_id = "t1"
+  deleted = false
+  id = "i1"
+  outgoing = false
+  sender = "+15550100001"
+  text = "hi"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/VOICE/Library/Application Support/100/threadingStore.sqlite" ("ThreadItem 表，行 1")
+app.message "语音 call me"
+  chat = "+15550100001"
+  chat_id = "t1"
+  deleted = false
+  id = "i3"
+  kind = "audio"
+  outgoing = false
+  sender = "+15550100001"
+  text = "call me"
+  time = "2023-11-14T22:13:22Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/VOICE/Library/Application Support/100/threadingStore.sqlite" ("ThreadItem 表，行 3")
+app.call "+15550100001"
+  direction = "incoming"
+  duration = 0
+  outcome = "missed"
+  party = "+15550100001"
+  time = "2023-11-14T22:13:21Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/VOICE/Library/Application Support/100/threadingStore.sqlite" ("ThreadItem 表，行 2")
+app.contact "联系人"
+  account = "+15550100001"
+  blocked = false
+  phone = "+15550100001"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/VOICE/Library/Application Support/100/threadingStore.sqlite" ("Participant 表，行 1")
+== google_duo
+app.call "Ann"
+  direction = "outgoing"
+  duration = 61
+  party = "Ann"
+  time = "2023-11-14T22:13:20Z"
+  video = true
+  from "part:0/private/var/mobile/Containers/Data/Application/DUO/Library/Application Support/DataStore" ("call_history 表，行 1")
+app.contact "Ann"
+  account = "+15550100001"
+  name = "Ann"
+  time = "2020-09-13T12:26:40Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/DUO/Library/Application Support/DataStore" ("contact 表，行 1")
+== groupme
+app.account "Me"
+  account = "7"
+  name = "Me"
+  phone = "+15550100002"
+  from "part:0/private/var/mobile/Containers/Data/Application/GROUPME/Library/Preferences/com.groupme.iphone-app.plist"
+app.message "go?"
+  chat = "Hikers"
+  chat_id = "55"
+  deleted = false
+  id = "G1"
+  outgoing = false
+  sender = "Ann"
+  text = "go?"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/GROUPME/Library/Application Support/GroupMe.sqlite" ("ZGMMESSAGE 表，行 1")
+app.message "位置"
+  chat = "Hikers"
+  chat_id = "55"
+  deleted = false
+  id = "G2"
+  kind = "location"
+  outgoing = true
+  position = {"lat": 22.5, "lon": 114.1}
+  time = "2023-03-08T20:26:41Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/GROUPME/Library/Application Support/GroupMe.sqlite" ("ZGMMESSAGE 表，行 2")
+app.message "会话事件 Ann joined"
+  chat = "Hikers"
+  chat_id = "55"
+  deleted = false
+  id = "G3"
+  kind = "event"
+  text = "Ann joined"
+  time = "2023-03-08T20:26:42Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/GROUPME/Library/Application Support/GroupMe.sqlite" ("ZGMMESSAGE 表，行 3")
+app.contact "Ann"
+  account = "8"
+  name = "Ann"
+  phone = "+15550100001"
+  from "part:0/private/var/mobile/Containers/Data/Application/GROUPME/Library/Application Support/GroupMe.sqlite" ("ZGMRELATIONSHIP 表，行 1")
+app.group "Hikers"
+  account = "55"
+  created = "2022-11-13T02:40:00Z"
+  members = ["Ann", "Me"]
+  name = "Hikers"
+  owner = "8"
+  from "part:0/private/var/mobile/Containers/Data/Application/GROUPME/Library/Application Support/GroupMe.sqlite" ("ZGMCHAT 表，行 1")
+== linkedin
+app.message "hi"
+  chat = "Ann"
+  chat_id = "c1"
+  deleted = false
+  id = "1"
+  outgoing = false
+  sender = "Ann Lee"
+  text = "hi"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/LINKEDIN/Documents/msg_database.sqlite" ("messages 表，行 1")
+== reddit
+app.message "hi"
+  chat = "Ann"
+  chat_id = "r1"
+  deleted = false
+  id = "e1"
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-03-08T20:26:41Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/REDDIT/Library/Caches/MatrixChat/roomsAccount/a/Account-1/Account.db" ("ZACCOUNTSTORAGETIMELINEITEM 表，行 3")
+app.message "yo"
+  chat = "Ann"
+  chat_id = "r1"
+  deleted = false
+  id = "e2"
+  outgoing = true
+  text = "yo"
+  time = "2023-03-08T20:26:42Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/REDDIT/Library/Caches/MatrixChat/roomsAccount/a/Account-1/Account.db" ("ZACCOUNTSTORAGETIMELINEITEM 表，行 4")
+== mastodon
+app.message "图片 hi"
+  chat = "ann, me"
+  chat_id = "ann, me"
+  deleted = false
+  id = "s1"
+  kind = "image"
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/MASTODON/Databases/shared.sqlite" ("ZSTATUS 表，行 1")
+app.message "post"
+  chat = "public"
+  chat_id = "public"
+  deleted = false
+  id = "s2"
+  outgoing = true
+  text = "post"
+  time = "2023-03-08T20:26:41Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/MASTODON/Databases/shared.sqlite" ("ZSTATUS 表，行 2")
+app.account "Me"
+  account = "1"
+  name = "Me"
+  username = "me"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/MASTODON/Databases/shared.sqlite" ("ZMASTODONUSER 表，行 1")
+app.contact "Me"
+  account = "1"
+  name = "Me"
+  username = "me"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/MASTODON/Databases/shared.sqlite" ("ZMASTODONUSER 表，行 1")
+app.contact "Ann"
+  account = "2"
+  name = "Ann"
+  username = "ann"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/MASTODON/Databases/shared.sqlite" ("ZMASTODONUSER 表，行 2")
+app.contact "Club"
+  account = "3"
+  name = "Club"
+  username = "club"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/MASTODON/Databases/shared.sqlite" ("ZMASTODONUSER 表，行 3")
+== truth_social
+app.message "会话事件 memberJoined"
+  chat = "Ann"
+  chat_id = "c1"
+  deleted = false
+  id = "1"
+  kind = "event"
+  outgoing = false
+  sender = "Ann"
+  text = "memberJoined"
+  time = "2023-03-08T20:26:39Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TRUTH/chat/v1/a/ChatModel.sqlite" ("ZMANAGEDEVENTBASE 表，行 1")
+app.message "hi"
+  chat = "Ann"
+  chat_id = "c1"
+  deleted = false
+  id = "m1"
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TRUTH/chat/v1/a/ChatModel.sqlite" ("ZMANAGEDEVENTBASE 表，行 2")
+app.message "图片"
+  chat = "Ann"
+  chat_id = "c1"
+  deleted = false
+  id = "m2"
+  kind = "image"
+  outgoing = true
+  time = "2023-03-08T20:26:41Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TRUTH/chat/v1/a/ChatModel.sqlite" ("ZMANAGEDEVENTBASE 表，行 3")
+app.contact "Ann"
+  account = "2"
+  name = "Ann"
+  username = "ann"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TRUTH/chat/v1/a/ChatModel.sqlite" ("ZMANAGEDACCOUNT 表，行 1")
+== mewe
+app.message "hi"
+  chat = "Ann Lee"
+  chat_id = "t1"
+  deleted = false
+  id = "m1"
+  outgoing = false
+  sender = "Ann Lee"
+  text = "hi"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/MEWE/Documents/sgrouplesdb.sqlite" ("ZCHATMESSAGE 表，行 1")
+app.message "图片"
+  chat = "Ann Lee"
+  chat_id = "t1"
+  deleted = false
+  id = "m2"
+  kind = "image"
+  outgoing = true
+  time = "2023-03-08T20:26:41Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/MEWE/Documents/sgrouplesdb.sqlite" ("ZCHATMESSAGE 表，行 2")
+app.message "位置 https://www.openstreetmap.org/?mlat=22.5&mlon=114.1&zoom=17"
+  chat = "Ann Lee"
+  chat_id = "t1"
+  deleted = false
+  id = "m3"
+  kind = "location"
+  outgoing = false
+  position = {"lat": 22.5, "lon": 114.1}
+  sender = "Ann Lee"
+  text = "https://www.openstreetmap.org/?mlat=22.5&mlon=114.1&zoom=17"
+  time = "2023-03-08T20:26:42Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/MEWE/Documents/sgrouplesdb.sqlite" ("ZCHATMESSAGE 表，行 3")
+app.account "Me"
+  account = "u1"
+  name = "Me"
+  phone = "+15550100002"
+  username = "me"
+  from "part:0/private/var/mobile/Containers/Data/Application/MEWE/Documents/sgrouplesdb.sqlite" ("ZCURRENTUSER 表，行 1")
+app.contact "Me"
+  account = "u1"
+  name = "Me"
+  username = "me"
+  from "part:0/private/var/mobile/Containers/Data/Application/MEWE/Documents/sgrouplesdb.sqlite" ("ZUSER 表，行 1")
+app.contact "Ann Lee"
+  account = "u2"
+  name = "Ann Lee"
+  username = "ann"
+  from "part:0/private/var/mobile/Containers/Data/Application/MEWE/Documents/sgrouplesdb.sqlite" ("ZUSER 表，行 2")
+app.group "Club"
+  account = "g1"
+  members = []
+  name = "Club"
+  from "part:0/private/var/mobile/Containers/Data/Application/MEWE/Documents/sgrouplesdb.sqlite" ("ZGROUP 表，行 1")
+== tinder
+app.message "hi"
+  chat = "Ann"
+  chat_id = "h1"
+  deleted = false
+  id = "m1"
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/TINDER/Library/Application Support/Tinder/Tinder2.sqlite" ("ZMESSAGE 表，行 1")
+app.message "yo"
+  chat = "Ann"
+  chat_id = "h1"
+  deleted = false
+  id = "m2"
+  outgoing = true
+  text = "yo"
+  time = "2023-03-08T20:26:41Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/TINDER/Library/Application Support/Tinder/Tinder2.sqlite" ("ZMESSAGE 表，行 2")
+app.contact "Me"
+  account = "u1"
+  name = "Me"
+  from "part:0/private/var/mobile/Containers/Data/Application/TINDER/Library/Application Support/Tinder/Tinder2.sqlite" ("ZUSER 表，行 1")
+app.contact "Ann"
+  account = "u2"
+  name = "Ann"
+  time = "2022-11-13T02:40:00Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/TINDER/Library/Application Support/Tinder/Tinder2.sqlite" ("ZUSER 表，行 2")
+== chatgpt
+app.message "推荐路线"
+  chat = "行程"
+  chat_id = "c1"
+  deleted = false
+  id = "m1"
+  outgoing = true
+  text = "推荐路线"
+  time = "2023-11-14T22:13:20.5Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/GPT/Library/Application Support/conversations-1/a.json"
+app.message "好的"
+  chat = "行程"
+  chat_id = "c1"
+  deleted = false
+  id = "m2"
+  outgoing = false
+  sender = "assistant"
+  text = "好的"
+  from "part:0/private/var/mobile/Containers/Data/Application/GPT/Library/Application Support/conversations-1/a.json"
+== claude
+app.message "总结一下"
+  chat = "笔记"
+  chat_id = "c1"
+  deleted = false
+  id = "m1"
+  outgoing = true
+  text = "总结一下"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/CLAUDE/Library/Application Support/ClaudeCache/cache_1.sqlite" ("messages 表，行 1")
+== botim
+app.message "hi"
+  chat = "Ann"
+  chat_id = "200"
+  deleted = false
+  id = "1"
+  sender = "Ann"
+  text = "hi"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/BOTIM/Library/DB/t_common_db_1.sqlite" ("kFtsMessageTable 表，行 1")
+app.contact "Ann"
+  account = "200"
+  name = "Ann"
+  from "part:0/private/var/mobile/Containers/Data/Application/BOTIM/Library/DB/t_common_db_1.sqlite" ("kFtsUserTable 表，行 1")
+== zangi
+app.message "hi"
+  chat = "Ann Lee"
+  chat_id = "11"
+  deleted = false
+  id = "z1"
+  outgoing = false
+  sender = "Ann Lee"
+  text = "hi"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/ZANGI/zangidb1.sqlite" ("ZZANGIMESSAGE 表，行 1")
+app.contact "Ann Lee"
+  account = "Z1"
+  name = "Ann Lee"
+  phone = "+15550100001"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/ZANGI/zangidb1.sqlite" ("ZCONTACT 表，行 1")
+app.account "Me"
+  account = "+15550109999"
+  name = "Me"
+  phone = "+15550109999"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/ZANGI/zangidb1.sqlite" ("ZUSER 表，行 1")
+== teleguard
+app.account "me"
+  account = "S1"
+  name = "me"
+  username = "P1"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TELEGUARD/Library/teleguard_database.db" ("service 表，行 1")
+app.message "hi"
+  chat = "Ann"
+  chat_id = "S2"
+  deleted = false
+  id = "1"
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TELEGUARD/Library/teleguard_database.db" ("messages 表，行 1")
+app.message "yo"
+  chat = "Ann"
+  chat_id = "S2"
+  deleted = false
+  id = "2"
+  outgoing = true
+  text = "yo"
+  time = "2023-11-14T22:13:21Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TELEGUARD/Library/teleguard_database.db" ("messages 表，行 2")
+app.contact "Ann"
+  account = "S2"
+  name = "Ann"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/TELEGUARD/Library/teleguard_database.db" ("contacts 表，行 1")
+== textnow
+app.message "hi"
+  chat = "Ann"
+  chat_id = "1"
+  deleted = false
+  id = "M1"
+  outgoing = false
+  sender = "Ann"
+  text = "hi"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/TEXTNOW/Documents/5550100001" ("ZTMOINTERACTION 表，行 1")
+app.call "Ann"
+  direction = "outgoing"
+  duration = 30
+  party = "Ann"
+  time = "2023-03-08T20:26:41Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/TEXTNOW/Documents/5550100001" ("ZTMOINTERACTION 表，行 2")
+app.contact "Ann"
+  account = "+15550100002"
+  name = "Ann"
+  phone = "+15550100002"
+  from "part:0/private/var/mobile/Containers/Data/Application/TEXTNOW/Documents/5550100001" ("ZTMOCONTACTVALUE 表，行 1")
+app.account "本机账号"
+  account = "U1"
+  phone = "5550100001"
+  username = "me"
+  from "part:0/private/var/mobile/Containers/Data/Application/TEXTNOW/Documents/5550100001" ("ZTMOACCOUNTINFO 表，行 1")
+== text_free
+app.message "hi"
+  chat = "Ann"
+  chat_id = "1"
+  deleted = false
+  id = "1"
+  text = "hi"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/PINGER/Documents/Messaging_1.sqlite" ("ZCOMMUNICATIONCD 表，行 1")
+== burner
+app.message "hi"
+  chat = "Ann (+15550100001)"
+  chat_id = "T1"
+  deleted = false
+  id = "M1"
+  outgoing = false
+  sender = "Ann (+15550100001)"
+  text = "hi"
+  time = "2023-03-08T20:26:40Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/BURNER/Phoenix.sqlite" ("ZMESSAGE 表，行 1")
+app.call "Ann (+15550100001)"
+  direction = "outgoing"
+  outcome = "missed"
+  party = "Ann (+15550100001)"
+  time = "2023-03-08T20:26:41Z"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/BURNER/Phoenix.sqlite" ("ZMESSAGE 表，行 2")
+app.contact "Ann"
+  account = "C1"
+  blocked = false
+  name = "Ann"
+  phone = "+15550100001"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/BURNER/Phoenix.sqlite" ("ZCONTACT 表，行 1")
+app.account "本机账号"
+  account = "U1"
+  created = "2022-07-20T08:53:20Z"
+  phone = "+15550109999"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/BURNER/Phoenix.sqlite" ("ZUSER 表，行 1")
+app.account "work"
+  account = "B1"
+  created = "2022-11-13T02:40:00Z"
+  name = "work"
+  phone = "+15550108888"
+  from "part:0/private/var/mobile/Containers/Shared/AppGroup/BURNER/Phoenix.sqlite" ("ZBURNER 表，行 1")
+== coverme
+app.message "消息"
+  chat = "+15550100001"
+  chat_id = "+15550100001"
+  deleted = false
+  id = "1"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/COVERME/Documents/miliao.db" ("sms 表，行 1")
+app.call "Ann +15550100001"
+  duration = 12
+  party = "Ann +15550100001"
+  time = "2023-11-14T22:13:30Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/COVERME/Documents/miliao.db" ("KVirtualNumberCallHistoryTable 表，行 1")
+== mega
+app.message "hi"
+  chat = "ann@example.com"
+  chat_id = "7"
+  deleted = false
+  id = "1"
+  outgoing = false
+  sender = "ann@example.com"
+  text = "hi"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/MEGA/Documents/karere-1.db" ("history 表，行 1")
+app.contact "联系人"
+  account = "2"
+  email = "ann@example.com"
+  time = "2020-09-13T12:26:40Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/MEGA/Documents/karere-1.db" ("contacts 表，行 1")
+== baidu
+app.message "文件发你了"
+  chat = "安"
+  chat_id = "9"
+  deleted = false
+  id = "1"
+  outgoing = false
+  sender = "安"
+  text = "文件发你了"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/PAN/Documents/mbox_main.sqlite" ("mbox_msg 表，行 1")
+app.contact "安"
+  account = "9"
+  name = "安"
+  username = "ann"
+  from "part:0/private/var/mobile/Containers/Data/Application/PAN/Documents/mbox_main.sqlite" ("mbox_friendlist 表，行 1")
+== rongcloud
+app.message "你好"
+  chat = "u2"
+  chat_id = "u2"
+  deleted = false
+  id = "R1"
+  outgoing = false
+  sender = "安"
+  text = "你好"
+  time = "2023-11-14T22:13:20Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/RONG/Library/Application Support/RongCloud/appkey/u1/storage" ("RCT_MESSAGE 表，行 1")
+app.message "图片"
+  chat = "u2"
+  chat_id = "u2"
+  deleted = false
+  id = "R2"
+  kind = "image"
+  outgoing = true
+  time = "2023-11-14T22:13:21Z"
+  from "part:0/private/var/mobile/Containers/Data/Application/RONG/Library/Application Support/RongCloud/appkey/u1/storage" ("RCT_MESSAGE 表，行 2")

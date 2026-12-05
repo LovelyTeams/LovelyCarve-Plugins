@@ -1,0 +1,27 @@
+[package]
+name = "ioslogs-plugin"
+version = "1.0.0"
+edition = "2021"
+license.workspace = true
+description = "LovelyCarve iOS system log analyzers"
+publish = false
+
+[lib]
+name = "ioslogs"
+crate-type = ["cdylib"]
+
+[dependencies]
+flate2 = "1"
+lovelycarve-ios = { path = "../ios" }
+lovelycarve-plugin = { path = "../sdk", features = ["plist"] }
+
+[dev-dependencies]
+insta = { version = "1", default-features = false }
+lovelycarve-ios = { path = "../ios", features = ["testing"] }
+
+[lints.rust]
+# MSVC link.exe reports the import library it creates for every DLL.
+linker_messages = "allow"
+
+[lints.clippy]
+uninlined_format_args = "warn"
